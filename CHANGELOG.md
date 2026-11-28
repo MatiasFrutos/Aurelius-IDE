@@ -2,6 +2,16 @@
 
 Historial de cambios de Aurelius IDE (movido desde el README).
 
+## Android 1.0 — nueva app móvil
+
+Nueva carpeta [`android/`](android/README.md) con la app para Android (APK de ~1 MB, Android 7.0+):
+editor CodeMirror 6 con pestañas y autoguardado, barra de teclas extra y pellizco para el zoom,
+explorador con proyectos (importar carpeta del dispositivo y devolver los cambios, `.zip`, «Abrir con»),
+vista previa en vivo de HTML/Markdown/JavaScript, búsqueda y reemplazo en el proyecto, terminal `sh`,
+asistente de IA en streaming (Claude, OpenAI, Gemini, OpenRouter, Ollama), paleta de comandos,
+temas y diseño adaptado a tablet. Se compila con `npm run android:apk` (sin SDK manager) o con Gradle,
+y el CI genera el APK como artefacto.
+
 ## v2.0 — rediseño visual y nuevas funciones
 
 **Diseño:** nueva paleta *Obsidian* (plana, sin glow), tokens de acento configurables (`--au-accent-rgb`), superficies *Midnight* (AMOLED) y *Graphite*, animaciones cortas (≤ 200 ms) desactivables, nuevo icono y logo vectorial.

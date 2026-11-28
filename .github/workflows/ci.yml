@@ -41,3 +41,27 @@ jobs:
       - name: Tests
         working-directory: src-tauri
         run: cargo test --lib
+
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Herramientas de Android (aapt2, dx, zipalign, apksigner)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends aapt zipalign apksigner dalvik-exchange
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/aurelius-android
+          key: android-framework-14-robolectric-10818077
+      - run: npm ci
+      - name: APK
+        run: bash android/scripts/build-apk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aurelius-ide-android
+          path: android/build/outputs/*.apk

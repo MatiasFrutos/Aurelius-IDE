@@ -1,0 +1,46 @@
+plugins {
+    id "com.android.application"
+}
+
+def rootPackage = new groovy.json.JsonSlurper().parse(file("../../package.json"))
+def appVersion = rootPackage.version ?: "1.0.0"
+def parts = appVersion.tokenize(".").collect { it.replaceAll("[^0-9]", "") as int }
+def appVersionCode = parts[0] * 10000 + parts[1] * 100 + parts[2]
+
+android {
+    namespace "com.aurelius.ide"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.aurelius.ide"
+        minSdk 24
+        targetSdk 35
+        versionCode appVersionCode
+        versionName appVersion
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+// La interfaz (Vite) se compila dentro de src/main/assets/www antes de empaquetar.
+def buildWeb = tasks.register("buildWeb", Exec) {
+    workingDir file("../..")
+    commandLine "npx", "vite", "build", "--config", "android/vite.config.js", "--logLevel", "warn"
+    inputs.dir(file("../web"))
+    outputs.dir(file("src/main/assets/www"))
+}
+tasks.named("preBuild") { dependsOn buildWeb }

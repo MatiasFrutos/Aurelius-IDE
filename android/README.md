@@ -1,0 +1,88 @@
+# Aurelius IDE · Android
+
+Versión para Android de Aurelius IDE: un editor de código rápido y cómodo para el móvil y la tablet,
+con la misma identidad visual que la app de escritorio.
+
+- **APK ligero** (~1 MB), sin Electron, sin frameworks pesados: una sola `Activity` con un `WebView`
+  y la interfaz en JavaScript (CodeMirror 6) servida desde los assets.
+- **Android 7.0+** (API 24), `targetSdk 35`. Pantalla completa con soporte de bordes (Android 15) y del teclado.
+
+## Funciones
+
+| | |
+|---|---|
+| **Editor** | CodeMirror 6, resaltado para 100+ lenguajes (carga bajo demanda), autocompletado, cierre de paréntesis, búsqueda y reemplazo, multi-cursor, historial por pestaña. |
+| **Pensado para el dedo** | Barra de teclas extra sobre el teclado (⇥, flechas con repetición, `{}` `()` `[]`, símbolos, deshacer, comentar…), pellizco para el tamaño de letra, deslizar desde el borde para el explorador, botón Atrás que cierra capas. |
+| **Proyectos** | Workspace privado con varios proyectos. Importar carpeta del dispositivo (queda vinculada: *Guardar en…* devuelve los cambios), importar/exportar `.zip`, importar archivos sueltos, «Abrir con Aurelius» desde otras apps. |
+| **Explorador** | Árbol con carpetas plegables, menú contextual (mantener pulsado o `⋮`): crear, renombrar/mover, duplicar, compartir, exportar, eliminar. |
+| **Vista previa** | `▶` sobre un `.html` abre una vista en vivo (con CSS/JS/imágenes relativos) que se recarga al guardar; `.md` se renderiza; `.js` se ejecuta con consola; `.sh` va a la terminal. |
+| **Buscar** | Búsqueda en todo el proyecto (texto o regex, mayúsculas) ejecutada en Java, con reemplazo masivo. |
+| **Terminal** | `/system/bin/sh` persistente en la carpeta del proyecto (sin PTY: los programas interactivos no funcionan). |
+| **IA** | Claude (Anthropic), OpenAI, Gemini, OpenRouter, Ollama en tu red o cualquier API compatible con OpenAI. Respuestas en streaming, acciones rápidas (explicar, revisar, corregir, refactorizar, tests, documentar) y botones en cada bloque de código: copiar, insertar, aplicar al archivo o crear archivo. |
+| **Paleta** | Abrir archivo con búsqueda difusa, `>` comandos, `:` ir a línea. Atajos con teclado físico: `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+S`, `Ctrl+Shift+F`, `Ctrl+B`, `Ctrl+W`, `Ctrl+G`, `F5`. |
+| **Tablet** | Desde 840 px de ancho: explorador fijo a la izquierda y el panel (IA, terminal, búsqueda, vista previa) junto al editor. |
+| **Temas** | Oscuro, Grafito, AMOLED y Claro, con 8 colores de acento. |
+
+## Compilar
+
+### Opción 1 — script (sin Android Studio ni SDK manager)
+
+```bash
+# Ubuntu / Debian
+sudo apt-get install aapt zipalign apksigner dalvik-exchange openjdk-17-jdk
+npm ci
+npm run android:apk      # → android/build/outputs/aurelius-ide-<versión>.apk
+```
+
+El script descarga una vez el framework de Android 14 desde Maven Central (`~/.cache/aurelius-android`),
+compila la interfaz con Vite, los recursos con `aapt2`, el Java con `javac` + `dx`, y alinea y firma el APK.
+
+Firma: si no indicas otra, crea `android/keystore/aurelius-dev.jks` (ignorado por git).
+**Guárdalo**: Android solo actualiza la app si el nuevo APK está firmado con la misma clave.
+Para usar la tuya:
+
+```bash
+AURELIUS_KEYSTORE=~/claves/aurelius.jks AURELIUS_KEYSTORE_PASS=... AURELIUS_KEY_ALIAS=aurelius npm run android:apk
+```
+
+### Opción 2 — Gradle / Android Studio
+
+Abre la carpeta `android/` en Android Studio (o `cd android && ./gradlew assembleDebug`).
+La tarea `buildWeb` compila la interfaz antes de empaquetar (requiere `npm ci` en la raíz).
+
+### Desarrollo de la interfaz
+
+```bash
+npm run android:dev      # http://127.0.0.1:1430 — en el navegador usa un sistema de archivos simulado
+```
+
+Con la app instalada en modo depuración (`build-apk.sh --debug`) puedes inspeccionar el WebView desde
+`chrome://inspect`.
+
+## Arquitectura
+
+```
+android/
+├── app/src/main/
+│   ├── AndroidManifest.xml
+│   ├── java/com/aurelius/ide/
+│   │   ├── MainActivity.java   WebView, bordes/teclado, tema de barras, intents, botón Atrás
+│   │   ├── AssetServer.java    sirve la interfaz (https://appassets.androidplatform.net)
+│   │   │                       y los proyectos para la vista previa (https://workspace.aurelius.invalid)
+│   │   ├── NativeBridge.java   puente JS ⇄ Android asíncrono: archivos, búsqueda, SAF, zip, portapapeles
+│   │   ├── ShellSession.java   terminal (/system/bin/sh)
+│   │   └── HttpStream.java     HTTP nativo con streaming (IA sin CORS, Ollama en la LAN)
+│   └── res/                    ícono adaptativo, tema, splash, configuración de red
+├── web/                        interfaz (Vite + CodeMirror 6 + lucide)
+│   └── src/  main · editor · explorer · search · terminal · ai · preview · palette · keybar …
+├── scripts/build-apk.sh
+└── vite.config.js
+```
+
+**Seguridad**
+
+- Todas las rutas se validan contra el workspace (sin `..`), y los `.zip` contra *zip-slip*.
+- El puente nativo exige un token que solo recibe el marco principal: el código de tus proyectos
+  (vista previa en `iframe`) no puede usarlo.
+- La vista previa vive en otro origen, así que no puede leer el almacenamiento de la app (claves de IA).
+- Las claves de IA se guardan solo en el dispositivo y viajan únicamente al proveedor elegido.
