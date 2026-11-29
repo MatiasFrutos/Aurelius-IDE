@@ -2,6 +2,16 @@
 
 Historial de cambios de Aurelius IDE (movido desde el README).
 
+## Android 1.4 — más herramientas, snippets e interacciones
+
+- **8 herramientas nuevas** (32 en total): calculadora de programador (hex/bin/bits, sin `eval`, con historial), consultas JSON con comodines, Markdown → HTML, cifrado AES-GCM (PBKDF2-SHA256, 210 000 iteraciones), imagen → Base64, escalas de color 50–950, sombras CSS y gestor de snippets. Se cargan bajo demanda.
+- **Snippets** integrados para 9 lenguajes y propios, en el autocompletado, la tecla ⚡ y `/` en la paleta.
+- **Barra de selección**: copiar, cortar, pegar, IA sobre la selección, siguiente coincidencia, envolver, mayúsculas, comentar, sangrar y borrar.
+- **Pestañas**: menú al mantener pulsado (cerrar otras / a la derecha, copiar ruta), reabrir la cerrada (`Ctrl+Shift+T`), `Ctrl+Tab` y deslizar sobre la barra de estado. La pestaña activa siempre queda visible.
+- **Papelera con «Deshacer»** al eliminar archivos, **favoritos** en Inicio y la paleta, **deslizar para refrescar**, vibración háptica y Markdown con vista previa en vivo.
+- **Fluidez**: chunk principal más pequeño, Git e isomorphic-git precargados en reposo, árbol del explorador en paralelo y estadísticas con shimmer.
+- 42 comprobaciones E2E, 797 textos traducidos a los 12 idiomas.
+
 ## Android 1.3 — 12 idiomas y copia de seguridad de la configuración
 
 - **12 idiomas**: español, inglés, portugués (Brasil), francés, alemán, italiano, polaco, turco, ruso, chino simplificado, japonés y coreano. Detección del idioma del sistema y selector en *Ajustes → Idioma*. Traducción al vuelo de toda la interfaz sin tocar el contenido del usuario; frases internas del editor, fechas, cron y prompts de la IA localizados.

@@ -3,9 +3,11 @@ import { fs, call, isNative } from "./native.js";
 import { session, saveSession } from "./store.js";
 import * as editor from "./editor.js";
 import { icon, fileBadge } from "./icons.js";
-import { $, esc, sheet, prompt, confirm, toast, onLongPress, basename, dirname, joinPath } from "./ui.js";
+import { $, esc, sheet, prompt, confirm, toast, onLongPress, pullToRefresh, basename, dirname, joinPath } from "./ui.js";
 import { TEMPLATES } from "./templates.js";
 import { t } from "./i18n.js";
+import { trash } from "./trash.js";
+import { haptic } from "./native.js";
 
 export const events = new EventTarget();
 const emit = (type, detail) => events.dispatchEvent(new CustomEvent(type, { detail }));
@@ -49,6 +51,7 @@ export function init(el) {
     if (row) return rowTap(row);
   });
   onLongPress(treeEl, ".ex-row", (row) => itemMenu(row));
+  pullToRefresh(treeEl, () => refresh());
 }
 
 async function action(act) {
@@ -193,12 +196,13 @@ async function projectMenu() {
       editor.renamed(p, name);
       await setProject(name);
     } else if (act === "delete") {
-      if (!await confirm("Eliminar proyecto", `Se borrará «${p}» y todo su contenido de la app. No se puede deshacer.`, { ok: "Eliminar", danger: true })) return;
+      if (!await confirm("Eliminar proyecto", `«${p}» se moverá a la papelera (se vacía a los 7 días).`, { ok: "Eliminar", danger: true })) return;
       editor.removed(p);
-      await fs.remove(p);
+      const restore = await trash(p);
+      haptic();
       const rest = await loadProjects();
       await setProject(rest[0] || "");
-      toast("Proyecto eliminado");
+      toast(t("Proyecto eliminado"), { action: { label: t("Deshacer"), run: async () => { await restore(); await setProject(p); toast(t("Restaurado")); } } });
     }
   } catch (err) {
     toast(err.message, { kind: "error" });
@@ -236,6 +240,8 @@ export async function render() {
 
 async function renderDir(dir, depth) {
   const entries = await listDir(dir);
+  // Las subcarpetas abiertas se leen en paralelo (el puente es asíncrono).
+  const subs = new Map(await Promise.all(entries.filter((e) => e.dir && expanded.has(e.path)).map(async (e) => [e.path, await renderDir(e.path, depth + 1)])));
   let html = "";
   for (const e of entries) {
     const open = e.dir && expanded.has(e.path);
@@ -243,10 +249,11 @@ async function renderDir(dir, depth) {
       <span class="ex-twisty">${e.dir ? icon(open ? "chevron-down" : "chevron-right", 15) : ""}</span>
       ${e.dir ? `<span class="ex-folder">${icon(open ? "folder-open" : "folder", 17)}</span>` : fileBadge(e.name)}
       <span class="ex-name">${esc(e.name)}</span>
+      ${!e.dir && isFavorite(e.path) ? `<span class="ex-fav">${icon("star", 13)}</span>` : ""}
       <span class="ex-dirty"></span>
       <button class="ex-more" aria-label="Opciones">${icon("more", 16)}</button>
     </div>`;
-    if (open) html += await renderDir(e.path, depth + 1);
+    if (open) html += subs.get(e.path) || "";
   }
   return html;
 }
@@ -305,6 +312,7 @@ async function itemMenu(row) {
       ]
     : [
         { label: "Abrir", icon: "code", value: "open" },
+        { label: isFavorite(path) ? "Quitar de favoritos" : "Añadir a favoritos", icon: "star", value: "fav" },
         { label: "Renombrar / mover", icon: "pencil", value: "rename" },
         { label: "Duplicar", icon: "copy", value: "duplicate" },
         { label: "Copiar ruta", icon: "link", value: "copy-path" },
@@ -340,17 +348,42 @@ async function itemMenu(row) {
       case "export": await editor.save(path, { quiet: true }); if (await call("export.file", { path, name: basename(path) })) toast("Archivo guardado"); return;
       case "zip": if (await call("export.zip", { path, name: basename(path) })) toast("Carpeta exportada"); return;
       case "delete": {
-        if (!await confirm("Eliminar", `¿Eliminar «${basename(path)}»${isDir ? " y todo su contenido" : ""}?`, { ok: "Eliminar", danger: true })) return;
+        if (isDir && !await confirm("Eliminar", `¿Eliminar «${basename(path)}» y todo su contenido?`, { ok: "Eliminar", danger: true })) return;
         editor.removed(path);
-        await fs.remove(path);
-        toast("Eliminado");
+        const restore = await trash(path);
+        haptic();
+        toggleFavorite(path, false);
+        toast(t("«{0}» eliminado", basename(path)), { action: { label: t("Deshacer"), run: async () => { await restore(); await refresh(); toast(t("Restaurado")); } } });
         return refresh();
       }
+      case "fav": toggleFavorite(path); return markActive();
       default: return null;
     }
   } catch (err) {
     toast(err.message, { kind: "error" });
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Favoritos                                                           */
+/* ------------------------------------------------------------------ */
+
+export function isFavorite(path) {
+  return (session.favorites || []).includes(path);
+}
+
+export function toggleFavorite(path, on = !isFavorite(path)) {
+  const list = (session.favorites || []).filter((p) => p !== path);
+  if (on) list.unshift(path);
+  session.favorites = list.slice(0, 24);
+  saveSession();
+  if (on) toast(t("Añadido a favoritos"), { ms: 1200 });
+  emit("favorites");
+}
+
+export function favoritesRenamed(from, to) {
+  session.favorites = (session.favorites || []).map((p) => (p === from || p.startsWith(from + "/") ? to + p.slice(from.length) : p));
+  saveSession();
 }
 
 export async function newFile(dir) {
@@ -390,6 +423,7 @@ async function renamePath(path) {
   await editor.saveAll();
   await fs.rename(path, to);
   editor.renamed(path, to);
+  favoritesRenamed(path, to);
   if (expanded.has(path)) { expanded.delete(path); expanded.add(to); }
   session.expanded = [...expanded];
   saveSession();

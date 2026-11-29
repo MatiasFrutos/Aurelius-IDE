@@ -9,7 +9,8 @@ import {
   Info, Palette, Type, Moon, Sun, Zap, Layers, ClipboardPaste, TextSelect, WandSparkles, Bug, FlaskConical,
   BookOpen, ScanSearch, ExternalLink, ChevronsUpDown, Maximize2, Minimize2, ListOrdered, MessageSquareQuote,
   Lock, LockOpen, House, Wrench, LayoutGrid, Rocket, Clock, FileDiff, AlignLeft, Server, Globe, Atom, NotebookPen,
-  Smartphone, Pin, Star, GitBranch, QrCode, Table, Timer, Ruler, Send as SendIcon, Paintbrush, Database
+  Smartphone, Pin, Star, GitBranch, QrCode, Table, Timer, Ruler, Send as SendIcon, Paintbrush, Database,
+  Scissors, Calculator, SwatchBook, Box, KeyRound, FileSearch
 } from "lucide";
 
 const ICONS = {
@@ -30,7 +31,8 @@ const ICONS = {
   lock: Lock, unlock: LockOpen, home: House, wrench: Wrench, grid: LayoutGrid, rocket: Rocket, clock: Clock,
   diff: FileDiff, format: AlignLeft, server: Server, globe: Globe, atom: Atom, notebook: NotebookPen,
   phone: Smartphone, pin: Pin, star: Star, branch: GitBranch, qr: QrCode, table: Table, timer: Timer,
-  ruler: Ruler, request: SendIcon, brush: Paintbrush, database: Database
+  ruler: Ruler, request: SendIcon, brush: Paintbrush, database: Database,
+  scissors: Scissors, calculator: Calculator, swatch: SwatchBook, box: Box, key: KeyRound, filesearch: FileSearch
 };
 
 const cache = new Map();

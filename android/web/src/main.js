@@ -2,7 +2,7 @@
 import "@fontsource-variable/jetbrains-mono/wght.css";
 import "@fontsource-variable/jetbrains-mono/wght-italic.css";
 import "./styles.css";
-import { isNative, call, on, fs, info } from "./native.js";
+import { isNative, call, on, fs, info, haptic } from "./native.js";
 import { settings, setSetting, onSettings, session, saveSession, DEFAULT_SETTINGS } from "./store.js";
 import * as editor from "./editor.js";
 import * as explorer from "./explorer.js";
@@ -13,15 +13,16 @@ import * as preview from "./preview.js";
 import * as palette from "./palette.js";
 import * as keybar from "./keybar.js";
 import * as home from "./home.js";
-import * as tools from "./tools.js";
+import * as tools from "./tools-lazy.js";
 import * as history from "./history.js";
 import * as gitView from "./git-lazy.js";
 import { canFormat, format } from "./format.js";
 import * as i18n from "./i18n.js";
 import * as backup from "./backup.js";
+import { purge as purgeTrash } from "./trash.js";
 import { icon, fileBadge } from "./icons.js";
 import { WELCOME_PROJECT, WELCOME_FILES, WELCOME_README_EN } from "./welcome.js";
-import { $, $$, esc, toast, sheet, confirm, popLayer, basename, dirname, joinPath, prompt } from "./ui.js";
+import { $, $$, esc, toast, sheet, confirm, popLayer, basename, dirname, joinPath, prompt, onLongPress, pullToRefresh } from "./ui.js";
 
 const VIEWS = {
   home: { title: "Inicio", icon: "home" },
@@ -128,7 +129,7 @@ export function showView(name, { focus = false } = {}) {
   if (name === "settings") renderSettings();
   if (name === "home") home.render();
   if (name === "git") gitView.render();
-  if (name === "editor") requestAnimationFrame(() => editor.getView()?.requestMeasure());
+  if (name === "editor") requestAnimationFrame(() => { editor.getView()?.requestMeasure(); revealActiveTab(); });
   if (!wide()) closeDrawer();
   updateChrome();
 }
@@ -169,6 +170,7 @@ function back() {
 
 function renderTabs() {
   const box = $(".tabs");
+  const prevScroll = box.scrollLeft;
   const paths = editor.openPaths();
   const activePath = editor.active();
   box.innerHTML = paths.map((p) => `
@@ -177,9 +179,19 @@ function renderTabs() {
       <span class="tab-name">${esc(basename(p))}</span>
       <button class="tab-close" aria-label="Cerrar">${icon("x", 14)}</button>
     </div>`).join("");
-  const on = box.querySelector(".tab.on");
-  if (on) on.scrollIntoView({ inline: "nearest", block: "nearest" });
+  // Mantiene visible la pestaña activa (sin scrollIntoView, que en WebView también mueve la página).
+  box.scrollLeft = prevScroll;
+  revealActiveTab();
   updateChrome();
+}
+
+function revealActiveTab() {
+  const box = $(".tabs");
+  const on = box?.querySelector(".tab.on");
+  if (!on || !box.clientWidth) return; // oculta (otra vista): se recalcula al volver al editor
+  const left = on.offsetLeft - box.offsetLeft, right = left + on.offsetWidth;
+  if (left < box.scrollLeft + 8) box.scrollTo({ left: Math.max(0, left - 8), behavior: "instant" });
+  else if (right > box.scrollLeft + box.clientWidth - 8) box.scrollTo({ left: right - box.clientWidth + 8, behavior: "instant" });
 }
 
 function updateChrome() {
@@ -323,6 +335,53 @@ async function moreMenu() {
     case "settings": showView("settings"); break;
     default: break;
   }
+}
+
+async function tabMenu(path) {
+  const act = await sheet({
+    title: basename(path),
+    subtitle: dirname(path),
+    rawTitle: true,
+    items: [
+      { label: "Cerrar", icon: "x", value: "close" },
+      { label: "Cerrar las demás", icon: "x", value: "others" },
+      { label: "Cerrar las de la derecha", icon: "right", value: "right" },
+      { label: "Cerrar todas", icon: "x", value: "all" },
+      "-",
+      { label: explorer.isFavorite(path) ? "Quitar de favoritos" : "Añadir a favoritos", icon: "star", value: "fav" },
+      { label: "Mostrar en el explorador", icon: "tree", value: "reveal" },
+      { label: "Copiar ruta", icon: "link", value: "copy" }
+    ]
+  });
+  if (act === "close") closeTab(path);
+  else if (act === "others") editor.closeAll(path);
+  else if (act === "right") editor.closeRight(path);
+  else if (act === "all") { for (const p of editor.openPaths()) await closeTab(p); }
+  else if (act === "fav") { explorer.toggleFavorite(path); explorer.markActive(); }
+  else if (act === "reveal") { await explorer.reveal(path); openDrawer(); }
+  else if (act === "copy") { await call("clipboard.set", { text: path }); toast(i18n.t("Ruta copiada")); }
+}
+
+async function reopenTab() {
+  const p = await editor.reopenClosed();
+  if (p) showView("editor");
+  else toast(i18n.t("No hay pestañas cerradas recientes"));
+}
+
+async function aiOnSelection() {
+  const sel = editor.selection();
+  if (!sel) return;
+  const SKILLS = [
+    ["Explicar", "book", "Explica este código paso a paso: propósito, flujo y puntos delicados."],
+    ["Corregir", "bug", "Encuentra y corrige los errores de este código. Devuelve el código corregido completo y una lista breve de cambios."],
+    ["Refactorizar", "wand", "Refactoriza este código para que sea más legible y mantenible sin cambiar su comportamiento. Devuelve el código completo."],
+    ["Documentar", "file-text", "Documenta este código con comentarios idiomáticos (JSDoc, docstrings…) sin cambiar la lógica. Devuelve el archivo completo."],
+    ["Tests", "flask", "Escribe tests unitarios para este código (caso feliz, bordes y errores) con el framework más adecuado."]
+  ];
+  const pick = await sheet({ title: i18n.t("IA sobre la selección"), items: SKILLS.map(([label, ic, prompt]) => ({ label, icon: ic, value: { label, prompt } })) });
+  if (!pick) return;
+  showView("ai");
+  ai.ask(i18n.t(pick.prompt), { forceContext: true, label: i18n.t(pick.label) });
 }
 
 async function pickLanguage() {
@@ -493,7 +552,9 @@ function setKeyboard(open) {
 
 function updateKeybar() {
   const editorFocused = editor.getView()?.hasFocus;
-  document.body.classList.toggle("show-keybar", Boolean(settings.keybar && keyboardOpen && editorFocused && currentView !== "terminal"));
+  const selected = (editor.cursorInfo()?.selected || 0) > 0;
+  document.body.classList.toggle("has-selection", selected && editorFocused);
+  document.body.classList.toggle("show-keybar", Boolean(settings.keybar && editorFocused && currentView === "editor" && (keyboardOpen || selected)));
 }
 
 function watchKeyboard() {
@@ -519,6 +580,12 @@ function registerCommands() {
     { label: "Guardar todo", icon: "save", run: () => editor.saveAll().then(() => toast("Todo guardado")) },
     { label: "Formatear documento", icon: "format", run: formatCurrent, when: () => hasDoc() && canFormat(editor.active()), hint: "Shift+Alt+F" },
     { label: "Ir a símbolo", icon: "braces", run: () => palette.open("@"), when: hasDoc, hint: "Ctrl+Shift+O" },
+    { label: "Insertar snippet", icon: "zap", run: () => palette.open("/"), when: hasDoc, keywords: "snippet fragmento plantilla" },
+    { label: "Reabrir pestaña cerrada", icon: "history", run: reopenTab, hint: "Ctrl+Shift+T" },
+    { label: "Pestaña siguiente", icon: "right", run: () => editor.cycle(1), when: hasDoc, hint: "Ctrl+Tab" },
+    { label: "Pestaña anterior", icon: "left", run: () => editor.cycle(-1), when: hasDoc, hint: "Ctrl+Shift+Tab" },
+    { label: "Añadir a favoritos", icon: "star", run: () => explorer.toggleFavorite(editor.active()), when: () => hasDoc() && !explorer.isFavorite(editor.active()) },
+    { label: "IA sobre la selección", icon: "sparkles", run: aiOnSelection, when: () => Boolean(editor.selection()) },
     { label: "Historial local del archivo", icon: "history", run: () => history.showHistory(), when: hasDoc },
     { label: "Ver cambios sin guardar", icon: "diff", run: () => history.showUnsaved(), when: hasDoc },
     { label: "Modo lectura (sin teclado)", icon: "lock", run: toggleLock, when: hasDoc },
@@ -634,12 +701,29 @@ async function boot() {
   // La barra de estado se actualiza como mucho una vez por fotograma (escribir no se frena).
   let statusFrame = 0;
   editor.events.addEventListener("cursor", () => {
-    if (!statusFrame) statusFrame = requestAnimationFrame(() => { statusFrame = 0; updateStatus(); });
+    if (!statusFrame) statusFrame = requestAnimationFrame(() => { statusFrame = 0; updateStatus(); updateKeybar(); });
   });
   editor.events.addEventListener("focus", updateKeybar);
   editor.events.addEventListener("lock", updateChrome);
   editor.events.addEventListener("save-request", saveWithFormat);
   document.addEventListener("aurelius:home", (e) => homeAction(e.detail.action, e.detail.value));
+  document.addEventListener("aurelius:haptic", () => { if (settings.haptics) haptic(); });
+  document.addEventListener("aurelius:ai-selection", aiOnSelection);
+  document.addEventListener("aurelius:tool", (e) => { showView("tools"); tools.open(e.detail.id); });
+  explorer.events.addEventListener("favorites", () => { if (currentView === "home") home.render(); });
+  onLongPress($(".tabs"), ".tab", (tab) => tabMenu(tab.dataset.path));
+  pullToRefresh($('.view[data-view="home"]'), () => home.render());
+  pullToRefresh($('.view[data-view="git"]'), () => gitView.render());
+  // Deslizar sobre la barra de estado cambia de pestaña.
+  {
+    let sx = 0, sy = 0;
+    const bar = $("#statusbar");
+    bar.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    bar.addEventListener("touchend", (e) => {
+      const dx = e.changedTouches[0].clientX - sx, dy = Math.abs(e.changedTouches[0].clientY - sy);
+      if (Math.abs(dx) > 50 && dy < 40 && editor.cycle(dx < 0 ? 1 : -1)) document.dispatchEvent(new CustomEvent("aurelius:haptic"));
+    }, { passive: true });
+  }
 
   explorer.events.addEventListener("open", (e) => openFile(e.detail.path, { focus: e.detail.focus }));
   explorer.events.addEventListener("quick-open", () => palette.open());
@@ -692,6 +776,8 @@ async function boot() {
     else if (mod && e.key.toLowerCase() === "w") { e.preventDefault(); if (editor.active()) closeTab(editor.active()); }
     else if (mod && e.key.toLowerCase() === "g") { e.preventDefault(); gotoLine(); }
     else if (mod && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); palette.open("@"); }
+    else if (mod && e.shiftKey && e.key.toLowerCase() === "t") { e.preventDefault(); reopenTab(); }
+    else if (e.ctrlKey && e.key === "Tab") { e.preventDefault(); editor.cycle(e.shiftKey ? -1 : 1); }
     else if (e.altKey && e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); formatCurrent(); }
     else if (mod && e.key.toLowerCase() === "s" && !e.defaultPrevented) { e.preventDefault(); saveWithFormat(); }
     else if (e.key === "F5") { e.preventDefault(); runCurrent(); }
@@ -719,6 +805,18 @@ async function boot() {
   showView(startView === "editor" && !editor.active() ? "home" : startView);
   if (settings.keepAwake && isNative) call("app.keepAwake", { on: true }).catch(() => {});
   editor.preloadLanguages(["JavaScript", "HTML", "CSS", "Markdown", "JSON", "Python", "TypeScript"]);
+  // En segundo plano: vaciar la papelera antigua y precargar Git y el visor de diferencias
+  // para que se abran al instante la primera vez.
+  setTimeout(() => {
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 300));
+    idle(() => purgeTrash().catch(() => {}));
+    idle(() => {
+      import("./git.js").catch(() => {});
+      import("isomorphic-git").catch(() => {});
+      import("./diff-view.js").catch(() => {});
+      tools.prefetch();
+    });
+  }, 2500);
 
   performance.mark("aurelius-ready");
   $("#boot")?.classList.add("gone");

@@ -388,6 +388,7 @@ async function onClick(e) {
       if (!msg) { $(".git-msg", root)?.focus(); return toast("Escribe un mensaje para el commit"); }
       await editor.saveAll();
       const res = await run("Confirmando…", () => commitAll(project, msg));
+      if (res) document.dispatchEvent(new CustomEvent("aurelius:haptic"));
       if (res) toast(res.count === 1 ? t("Commit {0} · 1 archivo", res.sha.slice(0, 7)) : t("Commit {0} · {1} archivos", res.sha.slice(0, 7), res.count));
       return render();
     }
@@ -395,7 +396,7 @@ async function onClick(e) {
     case "push": {
       const branch = await git.currentBranch({ fs: gitFs, dir });
       const res = await run("Enviando…", () => git.push({ fs: gitFs, http: gitHttp, dir, remote: "origin", ref: branch, onAuth, onProgress }));
-      if (res?.ok) toast("Push completado ✓");
+      if (res?.ok) { toast("Push completado ✓"); document.dispatchEvent(new CustomEvent("aurelius:haptic")); }
       else if (res && !res.ok) toast(`Push con errores: ${res.error || ""}`, { kind: "error" });
       return render();
     }

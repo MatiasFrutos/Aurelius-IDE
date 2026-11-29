@@ -2,7 +2,7 @@
 import { call } from "./native.js";
 import { session } from "./store.js";
 import * as explorer from "./explorer.js";
-import * as tools from "./tools.js";
+import * as tools from "./tools-lazy.js";
 import * as ai from "./ai.js";
 import { icon, fileBadge } from "./icons.js";
 import { esc, basename, dirname, timeAgo } from "./ui.js";
@@ -37,7 +37,8 @@ export async function render() {
   if (!root) return;
   const my = ++renderToken;
   const projects = await explorer.loadProjects();
-  const recent = (session.recent || []).slice(0, 6);
+  const favs = (session.favorites || []).slice(0, 8);
+  const recent = (session.recent || []).filter((p) => !favs.includes(p)).slice(0, 6);
   const toolList = tools.list().slice(0, 8);
   root.innerHTML = `
     <div class="home">
@@ -54,6 +55,18 @@ export async function render() {
           <button data-home="tools">${icon("wrench", 20)}<span>Herram.</span></button>
         </div>
       </section>
+
+      ${favs.length ? `
+      <section>
+        <div class="sec-head"><h3>Favoritos</h3></div>
+        <div class="recent-grid">
+          ${favs.map((p) => `<button class="file-card fav" data-home="recent" data-value="${esc(p)}">
+            ${fileBadge(basename(p))}
+            <span class="fc-name">${esc(basename(p))}</span>
+            <small>${esc(dirname(p) || "/")}</small>
+          </button>`).join("")}
+        </div>
+      </section>` : ""}
 
       ${recent.length ? `
       <section>
@@ -73,7 +86,7 @@ export async function render() {
           ${projects.map((p) => `<button class="proj-card ${p === session.project ? "on" : ""}" data-home="project" data-value="${esc(p)}">
             <span class="proj-ic">${icon(p === session.project ? "folder-open" : "folder", 20)}</span>
             <b>${esc(p)}</b>
-            <small data-stat="${esc(p)}">…</small>
+            <small data-stat="${esc(p)}"></small>
             ${p === session.project ? `<span class="proj-badge">Activo</span>` : ""}
           </button>`).join("")}
           <button class="proj-card ghost" data-home="import-folder"><span class="proj-ic">${icon("sync", 20)}</span><b>Importar carpeta</b><small>Del almacenamiento</small></button>

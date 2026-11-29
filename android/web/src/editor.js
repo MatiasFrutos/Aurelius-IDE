@@ -8,8 +8,9 @@ import { defaultKeymap, history, historyKeymap, undo, redo, indentMore, indentLe
   copyLineDown, deleteLine, moveLineUp, moveLineDown, selectParentSyntax } from "@codemirror/commands";
 import { syntaxHighlighting, HighlightStyle, indentOnInput, bracketMatching, indentUnit,
   LanguageDescription, foldKeymap } from "@codemirror/language";
-import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
-import { search, searchKeymap, highlightSelectionMatches, openSearchPanel, closeSearchPanel, searchPanelOpen } from "@codemirror/search";
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap, snippet, snippetCompletion } from "@codemirror/autocomplete";
+import { search, searchKeymap, highlightSelectionMatches, openSearchPanel, closeSearchPanel, searchPanelOpen, selectNextOccurrence } from "@codemirror/search";
+import { forPath as snippetsFor } from "./snippets.js";
 import { languages } from "@codemirror/language-data";
 import { tags as t } from "@lezer/highlight";
 import { fs } from "./native.js";
@@ -139,10 +140,25 @@ function compartmentValues() {
   };
 }
 
+/* Los snippets aparecen en el autocompletado al escribir su prefijo (p. ej. "log", "fn"). */
+const snippetSource = (ctx) => {
+  const word = ctx.matchBefore(/[\w.!-]+/);
+  if (!word && !ctx.explicit) return null;
+  const list = snippetsFor(activePath);
+  if (!list.length) return null;
+  return {
+    from: word ? word.from : ctx.pos,
+    options: list.map((sn) => snippetCompletion(sn.body, { label: sn.prefix, detail: i18nT(sn.name), type: "text", boost: -1 })),
+    validFor: /^[\w.!-]*$/
+  };
+};
+const snippetData = EditorState.languageData.of(() => [{ autocomplete: snippetSource }]);
+
 function extensions(lang = []) {
   const v = compartmentValues();
   return [
     comp.emmet.of([]),
+    snippetData,
     highlightSpecialChars(),
     history(),
     drawSelection(),
@@ -453,8 +469,12 @@ export async function saveAll() {
   for (const doc of docs.values()) if (doc.dirty) await save(doc.path, { quiet: true });
 }
 
+const closedStack = [];
+
 export function close(path = activePath) {
   if (!docs.has(path)) return;
+  closedStack.push(path);
+  if (closedStack.length > 20) closedStack.shift();
   const order = openPaths();
   const idx = order.indexOf(path);
   docs.delete(path);
@@ -471,6 +491,31 @@ export function close(path = activePath) {
   }
   saveSession();
   emit("tabs", { paths: openPaths() });
+}
+
+/** Reabre la última pestaña cerrada (si el archivo sigue existiendo). */
+export async function reopenClosed() {
+  while (closedStack.length) {
+    const p = closedStack.pop();
+    if (!docs.has(p) && await open(p)) return p;
+  }
+  return null;
+}
+
+/** Pasa a la pestaña siguiente (+1) o anterior (-1). */
+export function cycle(dir) {
+  const list = openPaths();
+  if (list.length < 2) return null;
+  const i = list.indexOf(activePath);
+  const next = list[(i + dir + list.length) % list.length];
+  activate(next);
+  return next;
+}
+
+/** Cierra las pestañas a la derecha de la indicada. */
+export function closeRight(path) {
+  const list = openPaths();
+  for (const p of list.slice(list.indexOf(path) + 1)) close(p);
 }
 
 export function closeAll(except = null) {
@@ -623,6 +668,33 @@ export function insertCode(code, { select = false } = {}) {
   insert(body.join("\n"), { select });
 }
 
+/** Inserta un snippet con campos (${1:nombre}…); ⇥ salta al siguiente campo. */
+export function insertSnippet(body) {
+  if (!view || !activePath) return;
+  const { from, to } = view.state.selection.main;
+  snippet(body)(view, null, from, to);
+  view.focus();
+}
+
+/** Sustituye cada rango seleccionado por fn(texto). */
+export function transformSelection(fn) {
+  if (!view || !activePath) return;
+  const tr = view.state.changeByRange((r) => {
+    const text = fn(view.state.sliceDoc(r.from, r.to));
+    return { changes: { from: r.from, to: r.to, insert: text }, range: EditorSelection.range(r.from, r.from + text.length) };
+  });
+  view.dispatch(view.state.update(tr, { scrollIntoView: true, userEvent: "input.replace" }));
+}
+
+/** Envuelve la selección con open/close. */
+export function wrapSelection(open, close) {
+  transformSelection((t) => open + t + close);
+}
+
+export function deleteSelection() {
+  transformSelection(() => "");
+}
+
 /** Inserta un par (paréntesis, llaves…) rodeando la selección. */
 export function insertPair(open, close) {
   if (!view || !activePath) return;
@@ -646,6 +718,7 @@ const COMMANDS = {
   copyLineDown, deleteLine, moveLineUp, moveLineDown,
   find: (v) => (searchPanelOpen(v.state) ? closeSearchPanel(v) : openSearchPanel(v)),
   selectAll: (v) => { v.dispatch({ selection: EditorSelection.range(0, v.state.doc.length) }); return true; },
+  selectNext: selectNextOccurrence,
   tab: (v) => {
     const sel = v.state.selection.main;
     if (!sel.empty && v.state.doc.lineAt(sel.from).number !== v.state.doc.lineAt(sel.to).number) return indentMore(v);

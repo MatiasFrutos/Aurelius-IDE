@@ -36,7 +36,8 @@ export function toast(message, { kind = "info", ms = 2200, action } = {}) {
   }
   const el = document.createElement("div");
   el.className = `toast toast-${kind}`;
-  el.innerHTML = `<span>${esc(message)}</span>${action ? `<button class="toast-action">${esc(action.label)}</button>` : ""}`;
+  const ic = { error: "info", warn: "info", info: action ? "history" : "check" }[kind] || "check";
+  el.innerHTML = `<span class="toast-ic">${icon(ic, 16)}</span><span class="toast-msg">${esc(message)}</span>${action ? `<button class="toast-action">${esc(action.label)}</button>` : ""}`;
   toastHost.appendChild(el);
   requestAnimationFrame(() => el.classList.add("in"));
   const close = () => {
@@ -218,6 +219,8 @@ export function onLongPress(el, selector, handler) {
   const fire = (t, e) => {
     if (Date.now() - last < 800) return;
     last = Date.now();
+    try { navigator.vibrate?.(10); } catch { /* sin vibración */ }
+    window.AureliusNative && document.dispatchEvent(new CustomEvent("aurelius:haptic"));
     handler(t, e);
   };
   el.addEventListener("touchstart", (e) => {
@@ -251,4 +254,48 @@ export function debounce(fn, ms) {
 
 export function timeAgo(ts) {
   return i18nTimeAgo(ts);
+}
+
+/**
+ * Deslizar hacia abajo para refrescar (cuando la lista está arriba del todo).
+ * Muestra un indicador que sigue al dedo y llama a onRefresh al soltar pasado el umbral.
+ */
+export function pullToRefresh(scroller, onRefresh) {
+  const ind = document.createElement("div");
+  ind.className = "ptr";
+  ind.innerHTML = icon("refresh", 18);
+  // El indicador vive fuera de la lista: las vistas que se repintan con innerHTML no lo borran.
+  document.body.appendChild(ind);
+  let startY = 0, dy = 0, active = false, busy = false;
+  const TH = 70;
+  scroller.addEventListener("touchstart", (e) => {
+    if (busy || scroller.scrollTop > 0 || e.touches.length !== 1) return;
+    startY = e.touches[0].clientY;
+    dy = 0;
+    active = true;
+  }, { passive: true });
+  scroller.addEventListener("touchmove", (e) => {
+    if (!active) return;
+    dy = e.touches[0].clientY - startY;
+    if (dy <= 0 || scroller.scrollTop > 0) { ind.style.transform = ""; ind.classList.remove("show"); return; }
+    const d = Math.min(110, dy * 0.5);
+    ind.classList.add("show");
+    ind.classList.toggle("ready", dy * 0.5 >= TH * 0.7);
+    ind.style.transform = `translate(-50%, ${d}px) rotate(${d * 4}deg)`;
+  }, { passive: true });
+  scroller.addEventListener("touchend", async () => {
+    if (!active) return;
+    active = false;
+    const go = dy * 0.5 >= TH * 0.7;
+    if (!go) { ind.classList.remove("show", "ready"); ind.style.transform = ""; return; }
+    busy = true;
+    ind.classList.add("spin");
+    ind.style.transform = "translate(-50%, 46px)";
+    document.dispatchEvent(new CustomEvent("aurelius:haptic"));
+    try { await onRefresh(); } finally {
+      busy = false;
+      ind.classList.remove("show", "ready", "spin");
+      ind.style.transform = "";
+    }
+  });
 }

@@ -11,8 +11,9 @@ const SECTIONS = [
   { id: "settings", label: "Ajustes, tema e idioma", keys: ["aurelius.mobile.settings.v1", "aurelius.mobile.lang"], on: true },
   { id: "ai", label: "Proveedores y modelos de IA", keys: ["aurelius.mobile.ai.v1"], on: true },
   { id: "git", label: "Identidad de Git", keys: ["aurelius.mobile.git.v1"], on: true },
+  { id: "snippets", label: "Mis snippets", keys: ["aurelius.mobile.snippets.v1"], on: true },
   { id: "chats", label: "Conversaciones con la IA", keys: ["aurelius.mobile.chats.v1"], on: false },
-  { id: "extra", label: "Historial de la terminal y del cliente HTTP", keys: ["aurelius.mobile.termhist", "aurelius.mobile.http.v1"], on: true }
+  { id: "extra", label: "Historial de la terminal y del cliente HTTP", keys: ["aurelius.mobile.termhist", "aurelius.mobile.http.v1", "aurelius.mobile.calc.v1"], on: true }
 ];
 
 const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };

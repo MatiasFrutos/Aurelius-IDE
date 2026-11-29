@@ -1,11 +1,16 @@
 // Caja de herramientas para desarrolladores: funcionan sin conexión y se integran con el editor
 // (usar la selección como entrada, insertar o reemplazar con el resultado).
 import { locale, t as tt, tr } from "./i18n.js";
+import { TOOL_META } from "./tools-meta.js";
 import * as editor from "./editor.js";
 import { call, httpStream } from "./native.js";
 import { showDiff } from "./diff.js";
 import { icon } from "./icons.js";
-import { $, esc, toast } from "./ui.js";
+import { $, esc, toast, dialog, confirm, sheet } from "./ui.js";
+import { fs as nfs, bytesToB64 } from "./native.js";
+import { session } from "./store.js";
+import { render as renderMd } from "./markdown.js";
+import { userSnippets, saveUserSnippets, LANG_OPTIONS, groupOf } from "./snippets.js";
 
 /* ------------------------------------------------------------------ */
 /* Utilidades                                                          */
@@ -228,6 +233,131 @@ function cronNext(c, count = 6) {
   return out;
 }
 
+/* Calculadora de programador: analizador propio (sin eval). */
+const CALC_FN = {
+  sqrt: Math.sqrt, cbrt: Math.cbrt, abs: Math.abs, round: Math.round, floor: Math.floor, ceil: Math.ceil, trunc: Math.trunc,
+  sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan,
+  log: Math.log10, ln: Math.log, log2: Math.log2, exp: Math.exp, min: Math.min, max: Math.max, pow: Math.pow, hypot: Math.hypot
+};
+const CALC_CONST = { pi: Math.PI, e: Math.E, tau: Math.PI * 2 };
+
+export function calc(src, ans = 0) {
+  const toks = [];
+  const re = /\s*(0x[0-9a-f]+|0b[01]+|0o[0-7]+|\d+(?:\.\d*)?(?:e[+-]?\d+)?|\.\d+|\*\*|<<|>>|[a-z_]\w*|[-+*/%^&|~(),])/giy;
+  let m;
+  const text = String(src).replace(/×/g, "*").replace(/÷/g, "/").replace(/,(?=\d{3}\b)/g, "");
+  while (re.lastIndex < text.length && (m = re.exec(text))) toks.push(m[1]);
+  if (text.slice(re.lastIndex).trim()) throw new Error("Expresión no válida");
+  let i = 0;
+  const peek = () => toks[i];
+  const take = (v) => { if (v !== undefined && toks[i] !== v) throw new Error("Expresión no válida"); return toks[i++]; };
+  const int = (x) => { if (!Number.isFinite(x)) throw new Error("Expresión no válida"); return BigInt(Math.trunc(x)); };
+  const bin = (next, ops) => () => {
+    let a = next();
+    while (ops[peek()]) { const op = take(); a = ops[op](a, next()); }
+    return a;
+  };
+  const primary = () => {
+    const t0 = take();
+    if (t0 === undefined) throw new Error("Expresión incompleta");
+    if (t0 === "(") { const v = orExpr(); take(")"); return v; }
+    if (/^0[xbo]/i.test(t0)) return Number(t0);
+    if (/^[\d.]/.test(t0)) return parseFloat(t0);
+    const id = t0.toLowerCase();
+    if (id === "ans") return ans;
+    if (id in CALC_CONST) return CALC_CONST[id];
+    if (id in CALC_FN) {
+      take("(");
+      const args = [orExpr()];
+      while (peek() === ",") { take(); args.push(orExpr()); }
+      take(")");
+      return CALC_FN[id](...args);
+    }
+    throw new Error(`Función desconocida: ${t0}`);
+  };
+  const power = () => { const b = primary(); if (peek() === "**") { take(); return b ** unary(); } return b; };
+  const unary = () => {
+    if (peek() === "-") { take(); return -unary(); }
+    if (peek() === "+") { take(); return unary(); }
+    if (peek() === "~") { take(); return Number(~int(unary())); }
+    return power();
+  };
+  const mul = bin(unary, { "*": (a, b) => a * b, "/": (a, b) => a / b, "%": (a, b) => a % b });
+  const add = bin(mul, { "+": (a, b) => a + b, "-": (a, b) => a - b });
+  const shift = bin(add, { "<<": (a, b) => Number(int(a) << int(b)), ">>": (a, b) => Number(int(a) >> int(b)) });
+  const andE = bin(shift, { "&": (a, b) => Number(int(a) & int(b)) });
+  const xorE = bin(andE, { "^": (a, b) => Number(int(a) ^ int(b)) });
+  const orExpr = bin(xorE, { "|": (a, b) => Number(int(a) | int(b)) });
+  const v = orExpr();
+  if (i < toks.length) throw new Error("Expresión no válida");
+  return v;
+}
+
+function hexOf(r, g, b) {
+  return `#${[r, g, b].map((x) => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Escala de tonos 50…950 mezclando el color base con blanco o negro. */
+export function colorScale(c) {
+  const steps = [[50, 0.95, 255], [100, 0.88, 255], [200, 0.74, 255], [300, 0.56, 255], [400, 0.3, 255], [500, 0, 0], [600, 0.16, 0], [700, 0.33, 0], [800, 0.48, 0], [900, 0.62, 0], [950, 0.76, 0]];
+  return steps.map(([n, w, to]) => [n, hexOf(c.r + (to - c.r) * w, c.g + (to - c.g) * w, c.b + (to - c.b) * w)]);
+}
+
+/* Cifrado AES-GCM con contraseña (PBKDF2-SHA-256, 210 000 iteraciones). */
+const AES_PREFIX = "aurelius:aes1:";
+async function aesKey(password, salt) {
+  const base = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt, iterations: 210_000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+export async function aesEncrypt(text, password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await aesKey(password, salt), enc.encode(text)));
+  const all = new Uint8Array(salt.length + iv.length + ct.length);
+  all.set(salt); all.set(iv, 16); all.set(ct, 28);
+  return AES_PREFIX + bytesToB64(all);
+}
+export async function aesDecrypt(data, password) {
+  const raw = String(data).trim().replace(AES_PREFIX, "");
+  let all;
+  try { all = Uint8Array.from(atob(raw), (ch) => ch.charCodeAt(0)); } catch { throw new Error("El texto cifrado no es válido"); }
+  if (all.length < 29) throw new Error("El texto cifrado no es válido");
+  try {
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: all.slice(16, 28) }, await aesKey(password, all.slice(0, 16)), all.slice(28));
+    return dec.decode(pt);
+  } catch {
+    throw new Error("Contraseña incorrecta o datos dañados");
+  }
+}
+
+/* Consulta de JSON: a.b[0].c, items[*].id, ["clave con espacios"], $ opcional. */
+export function jsonQuery(data, path) {
+  const segs = [];
+  const re = /\.?([A-Za-z_$][\w$-]*)|\[(\d+|\*|"[^"]*"|'[^']*')\]|\.\*/gy;
+  const p = String(path).trim().replace(/^\$/, "");
+  let m;
+  while (re.lastIndex < p.length && (m = re.exec(p))) {
+    if (m[0] === ".*") segs.push("*");
+    else if (m[1] !== undefined) segs.push(m[1]);
+    else if (m[2] === "*") segs.push("*");
+    else if (/^\d+$/.test(m[2])) segs.push(Number(m[2]));
+    else segs.push(m[2].slice(1, -1));
+  }
+  if (re.lastIndex < p.length && p.slice(re.lastIndex).trim()) throw new Error("Ruta no válida");
+  let cur = [data], wild = false;
+  for (const sg of segs) {
+    const next = [];
+    for (const v of cur) {
+      if (v === null || typeof v !== "object") continue;
+      if (sg === "*") { wild = true; next.push(...(Array.isArray(v) ? v : Object.values(v))); }
+      else if (sg === "length" && Array.isArray(v)) next.push(v.length);
+      else if (sg in v) next.push(v[sg]);
+    }
+    cur = next;
+  }
+  return wild ? cur : cur[0];
+}
+
 /* ------------------------------------------------------------------ */
 /* Catálogo                                                            */
 /* ------------------------------------------------------------------ */
@@ -305,6 +435,17 @@ const TOOLS = [
     ["Minificar", (t) => t.replace(/--.*$/gm, "").replace(/\s+/g, " ").trim()]
   ] },
   { id: "regex", name: "Probador de regex", icon: "regex", desc: "Coincidencias y grupos en vivo", custom: "regex" },
+  { id: "calc", name: "Calculadora", icon: "calculator", desc: "Expresiones, hex, binario y bits", custom: "calc" },
+  { id: "jsonq", name: "Consultar JSON", icon: "filesearch", desc: "Rutas como users[*].name", custom: "jsonq" },
+  { id: "md2html", name: "Markdown → HTML", icon: "code", desc: "Convierte a HTML limpio", actions: [
+    ["→ HTML", (t) => renderMd(t, { clean: true }).html.replace(/></g, ">\n<")],
+    ["Documento completo", (t) => `<!doctype html>\n<html lang="es">\n<head>\n<meta charset="utf-8" />\n<meta name="viewport" content="width=device-width, initial-scale=1" />\n<title>${esc((t.match(/^#\s+(.+)$/m) || [])[1] || "Documento")}</title>\n</head>\n<body>\n${renderMd(t, { clean: true }).html.replace(/></g, ">\n<")}\n</body>\n</html>`]
+  ] },
+  { id: "aes", name: "Cifrar texto", icon: "key", desc: "AES-256 con contraseña", custom: "aes" },
+  { id: "img64", name: "Imagen → Base64", icon: "image", desc: "Data URI para CSS y HTML", custom: "img64" },
+  { id: "scale", name: "Escala de colores", icon: "swatch", desc: "Tonos 50–950 desde un color", custom: "scale" },
+  { id: "shadow", name: "Sombras CSS", icon: "box", desc: "Diseña box-shadow", custom: "shadow" },
+  { id: "snippets", name: "Mis snippets", icon: "zap", desc: "Fragmentos de código propios", custom: "snippets" },
   { id: "cron", name: "Cron", icon: "timer", desc: "Explica y calcula próximas ejecuciones", custom: "cron" },
   { id: "qr", name: "Código QR", icon: "qr", desc: "Genera QR de URL o texto", custom: "qr" },
   { id: "gradient", name: "Gradientes CSS", icon: "brush", desc: "Diseña y copia el CSS", custom: "gradient" },
@@ -342,6 +483,9 @@ let root;
 
 export function init(el) {
   root = el;
+  // El catálogo ligero (tools-meta.js) debe coincidir con las implementaciones.
+  const metaIds = TOOL_META.map((t) => t.id).join(",");
+  if (metaIds !== TOOLS.map((t) => t.id).join(",")) console.error("tools-meta.js no coincide con tools.js");
   renderGrid();
 }
 
@@ -724,6 +868,263 @@ const CUSTOM = {
     body.addEventListener("input", run);
     body.addEventListener("click", async (e) => { const b = e.target.closest("[data-copy]"); if (b) { await call("clipboard.set", { text: b.dataset.copy }); toast("Copiado"); } });
     run();
+  },
+
+  calc(body) {
+    const HKEY = "aurelius.mobile.calc.v1";
+    let hist = [];
+    try { hist = JSON.parse(localStorage.getItem(HKEY)) || []; } catch { /* nada */ }
+    body.innerHTML = `
+      <input class="calc-in field-like mono" placeholder="(0xff + 2 ** 10) / 3" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="text" enterkeyhint="done"/>
+      <div class="calc-pad">${["7", "8", "9", "/", "(", "4", "5", "6", "*", ")", "1", "2", "3", "-", "**", "0", ".", "ans", "+", "%", "&", "|", "^", "<<", ">>"].map((k) => `<button class="calc-k mono" data-k="${k}">${k === "*" ? "×" : k === "/" ? "÷" : k}</button>`).join("")}</div>
+      <div class="tool-actions"><button class="btn small" data-calc="clear">C</button><button class="btn small" data-calc="back">⌫</button><button class="btn small primary" data-calc="eq">=</button></div>
+      <div class="color-values calc-out"></div>
+      <div class="calc-hist"></div>`;
+    const input = $(".calc-in", body);
+    let ans = hist[0]?.v ?? 0;
+    const show = () => {
+      const out = $(".calc-out", body);
+      if (!input.value.trim()) { out.innerHTML = ""; return null; }
+      try {
+        const v = calc(input.value, ans);
+        const rows = [["=", Number.isInteger(v) ? String(v) : String(+v.toPrecision(15))]];
+        if (Number.isInteger(v) && Math.abs(v) < 2 ** 53) {
+          const n = BigInt(v), u = n < 0n ? (n & 0xFFFFFFFFFFFFFFFFn) : n;
+          rows.push(["hex", `0x${u.toString(16)}`], ["bin", `0b${u.toString(2)}`], ["oct", `0o${u.toString(8)}`]);
+        }
+        out.innerHTML = rows.map(([k, x]) => `<button class="kv" data-copy="${esc(x)}"><span>${k}</span><code>${esc(x)}</code>${icon("copy", 14)}</button>`).join("");
+        return v;
+      } catch (err) {
+        out.innerHTML = `<p class="muted">${esc(tr(err.message))}</p>`;
+        return null;
+      }
+    };
+    const drawHist = () => {
+      $(".calc-hist", body).innerHTML = hist.slice(0, 8).map((h, i) => `<button class="calc-h mono" data-h="${i}"><span>${esc(h.e)}</span><b>= ${esc(String(+(+h.v).toPrecision(12)))}</b></button>`).join("");
+    };
+    const commit = () => {
+      const v = show();
+      if (v === null) return;
+      hist = [{ e: input.value, v }, ...hist.filter((h) => h.e !== input.value)].slice(0, 30);
+      try { localStorage.setItem(HKEY, JSON.stringify(hist)); } catch { /* nada */ }
+      ans = v;
+      drawHist();
+    };
+    input.addEventListener("input", show);
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); commit(); } });
+    body.addEventListener("click", async (e) => {
+      const k = e.target.closest("[data-k]")?.dataset.k;
+      if (k) { input.value += k; show(); return; }
+      const c = e.target.closest("[data-calc]")?.dataset.calc;
+      if (c === "clear") { input.value = ""; show(); }
+      if (c === "back") { input.value = input.value.slice(0, -1); show(); }
+      if (c === "eq") commit();
+      const h = e.target.closest("[data-h]");
+      if (h) { input.value = hist[Number(h.dataset.h)].e; show(); }
+      const cp = e.target.closest("[data-copy]");
+      if (cp) { await call("clipboard.set", { text: cp.dataset.copy }); toast(tt("Copiado")); }
+    });
+    drawHist();
+  },
+
+  jsonq(body) {
+    body.innerHTML = `
+      ${inputBox('{"users":[{"name":"Ana"},{"name":"Luis"}]}', 6)}
+      <input class="jq-path field-like mono" value="users[*].name" placeholder="users[0].name" autocapitalize="off" autocorrect="off" spellcheck="false"/>
+      <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>`;
+    const ta = $("textarea", body), path = $(".jq-path", body), out = $(".tool-result", body);
+    let result = "";
+    const run = () => {
+      if (!ta.value.trim()) { out.textContent = ""; result = ""; return; }
+      try {
+        const v = jsonQuery(JSON.parse(ta.value), path.value);
+        result = v === undefined ? "" : JSON.stringify(v, null, 2);
+        out.classList.remove("err");
+        out.textContent = v === undefined ? tt("Sin resultados.") : result;
+      } catch (err) {
+        result = "";
+        out.classList.add("err");
+        out.textContent = tr(err.message);
+      }
+    };
+    ta.addEventListener("input", run);
+    path.addEventListener("input", run);
+    wireInput(body, run);
+    wireOutput(body, () => result);
+  },
+
+  aes(body) {
+    body.innerHTML = `
+      <input class="aes-pass field-like" type="password" placeholder="Contraseña" autocomplete="new-password"/>
+      ${inputBox("Texto a cifrar o texto cifrado (aurelius:aes1:…)", 5)}
+      <div class="tool-actions"><button class="btn small primary" data-aes="enc">${icon("lock", 15)} Cifrar</button><button class="btn small" data-aes="dec">${icon("unlock", 15)} Descifrar</button></div>
+      <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>
+      <p class="muted small-note">AES-256-GCM con PBKDF2 (210 000 iteraciones). Sin la contraseña no se puede recuperar.</p>`;
+    let result = "";
+    wireInput(body);
+    wireOutput(body, () => result);
+    body.addEventListener("click", async (e) => {
+      const act = e.target.closest("[data-aes]")?.dataset.aes;
+      if (!act) return;
+      const pass = $(".aes-pass", body).value, text = $("textarea", body).value, out = $(".tool-result", body);
+      if (!pass) return toast(tt("Escribe una contraseña"));
+      try {
+        result = act === "enc" ? await aesEncrypt(text, pass) : await aesDecrypt(text, pass);
+        out.classList.remove("err");
+        out.textContent = result;
+      } catch (err) {
+        result = "";
+        out.classList.add("err");
+        out.textContent = tr(err.message);
+      }
+    });
+  },
+
+  async img64(body) {
+    body.innerHTML = `
+      <div class="tool-actions"><button class="btn small primary" data-img="pick">${icon("image", 15)} Elegir imagen del proyecto</button><button class="btn small" data-img="import">${icon("download", 15)} Importar al proyecto</button></div>
+      <div class="img-prev"></div>
+      <div class="color-values img-out"></div>`;
+    const pick = async () => {
+      const files = (await nfs.tree(session.project, 20000).catch(() => [])).filter((f) => /\.(png|jpe?g|gif|webp|svg|ico|bmp|avif)$/i.test(f));
+      if (!files.length) return toast(tt("No hay imágenes en el proyecto"));
+      const path = await sheet({ title: tt("Elegir imagen del proyecto"), items: files.slice(0, 200).map((f) => ({ label: f.split("/").pop(), hint: f, raw: true, value: f, icon: "image" })) });
+      if (path) await load(path);
+    };
+    const load = async (path) => {
+      const ext = path.split(".").pop().toLowerCase();
+      const mime = { jpg: "image/jpeg", jpeg: "image/jpeg", svg: "image/svg+xml", ico: "image/x-icon" }[ext] || `image/${ext}`;
+      const { b64, size } = await nfs.readB64(path);
+      const uri = `data:${mime};base64,${b64}`;
+      $(".img-prev", body).innerHTML = `<img src="${uri}" alt=""/><small>${esc(path.split("/").pop())} · ${(size / 1024).toFixed(1)} KB${size > 150_000 ? ` · ${esc(tt("grande: mejor como archivo"))}` : ""}</small>`;
+      $(".img-out", body).innerHTML = [["Data URI", uri], ["CSS", `background-image: url("${uri}");`], ["HTML", `<img src="${uri}" alt="" />`], ["Base64", b64]]
+        .map(([k, v]) => `<button class="kv" data-copy="${esc(v)}"><span>${k}</span><code>${esc(v.slice(0, 60))}…</code>${icon("copy", 14)}</button>`).join("");
+    };
+    body.addEventListener("click", async (e) => {
+      const act = e.target.closest("[data-img]")?.dataset.img;
+      if (act === "pick") pick();
+      if (act === "import") {
+        try {
+          const files = await call("import.files", { dest: session.project });
+          if (files?.length) await load(files[0]);
+        } catch (err) { toast(err.message, { kind: "error" }); }
+      }
+      const cp = e.target.closest("[data-copy]");
+      if (cp) { await call("clipboard.set", { text: cp.dataset.copy }); toast(tt("Copiado")); }
+    });
+  },
+
+  scale(body) {
+    body.innerHTML = `
+      <div class="color-row"><input type="color" class="color-pick" value="#38bdf8"/><input class="color-in field-like mono" value="#38bdf8" autocapitalize="off" spellcheck="false"/><input class="sc-name field-like mono" value="primary" style="max-width:120px" autocapitalize="off" spellcheck="false"/></div>
+      <div class="scale-grid"></div>
+      <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>
+      <div class="seg small sc-fmt"><button data-fmt="css" class="on">CSS</button><button data-fmt="tw">Tailwind</button><button data-fmt="json">JSON</button></div>`;
+    let fmt = "css", result = "";
+    const pickEl = $(".color-pick", body), input = $(".color-in", body), name = $(".sc-name", body);
+    const run = () => {
+      const c = parseColor(input.value);
+      if (!c) { $(".scale-grid", body).innerHTML = `<p class="muted">${esc(tt("Color no válido."))}</p>`; return; }
+      pickEl.value = c.hex.slice(0, 7);
+      const sc = colorScale(c);
+      const nm = (name.value || "color").replace(/[^\w-]/g, "");
+      $(".scale-grid", body).innerHTML = sc.map(([n, h]) => `<button class="sc-sw" data-copy="${h}" style="--c:${h}"><i></i><span>${n}</span><code>${h}</code></button>`).join("");
+      result = fmt === "css" ? `:root {\n${sc.map(([n, h]) => `  --${nm}-${n}: ${h};`).join("\n")}\n}`
+        : fmt === "tw" ? `${nm}: {\n${sc.map(([n, h]) => `  ${n}: "${h}",`).join("\n")}\n}`
+        : JSON.stringify(Object.fromEntries(sc), null, 2);
+      $(".tool-result", body).textContent = result;
+    };
+    pickEl.addEventListener("input", () => { input.value = pickEl.value; run(); });
+    input.addEventListener("input", run);
+    name.addEventListener("input", run);
+    body.addEventListener("click", async (e) => {
+      const f = e.target.closest("[data-fmt]");
+      if (f) { fmt = f.dataset.fmt; for (const x of body.querySelectorAll("[data-fmt]")) x.classList.toggle("on", x === f); run(); }
+      const cp = e.target.closest(".sc-sw");
+      if (cp) { await call("clipboard.set", { text: cp.dataset.copy }); toast(`${tt("Copiado")} ${cp.dataset.copy}`); }
+    });
+    wireOutput(body, () => result);
+    run();
+  },
+
+  shadow(body) {
+    const S = [["x", "X", -40, 40, 0], ["y", "Y", -40, 60, 12], ["blur", "Desenfoque", 0, 100, 32], ["spread", "Expansión", -40, 40, -8], ["alpha", "Opacidad", 0, 100, 35]];
+    body.innerHTML = `
+      <div class="shadow-stage"><div class="shadow-card"></div></div>
+      ${S.map(([k, label, min, max, v]) => `<label class="set-row"><span><b>${label}</b></span><input type="range" min="${min}" max="${max}" value="${v}" data-sh="${k}"/><output class="mono">${v}</output></label>`).join("")}
+      <div class="color-row"><input type="color" class="sh-color color-pick" value="#000000"/><label class="check-field"><input type="checkbox" class="sh-inset"/><span>inset</span></label><label class="check-field"><input type="checkbox" class="sh-layers" checked/><span>Suave (2 capas)</span></label></div>
+      <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>`;
+    let result = "";
+    const run = () => {
+      const v = Object.fromEntries([...body.querySelectorAll("[data-sh]")].map((el) => { el.nextElementSibling.textContent = el.value; return [el.dataset.sh, Number(el.value)]; }));
+      const c = parseColor($(".sh-color", body).value);
+      const inset = $(".sh-inset", body).checked ? "inset " : "";
+      const rgba = (a) => `rgba(${c.r}, ${c.g}, ${c.b}, ${(a / 100).toFixed(2)})`;
+      const layers = [`${inset}${v.x}px ${v.y}px ${v.blur}px ${v.spread}px ${rgba(v.alpha)}`];
+      if ($(".sh-layers", body).checked) layers.unshift(`${inset}${Math.round(v.x / 4)}px ${Math.round(v.y / 4)}px ${Math.round(v.blur / 4)}px 0px ${rgba(v.alpha * 0.6)}`);
+      const css = layers.join(",\n    ");
+      $(".shadow-card", body).style.boxShadow = layers.join(", ");
+      result = `box-shadow: ${css};`;
+      $(".tool-result", body).textContent = result;
+    };
+    body.addEventListener("input", run);
+    wireOutput(body, () => result);
+    run();
+  },
+
+  snippets(body) {
+    const draw = () => {
+      const list = userSnippets();
+      body.innerHTML = `
+        <div class="tool-actions"><button class="btn small primary" data-sn="new">${icon("plus", 15)} Nuevo snippet</button><button class="btn small" data-sn="from-sel">${icon("select", 15)} Desde la selección</button></div>
+        <p class="muted small-note">Escribe el prefijo en el editor y elígelo en el autocompletado, o pulsa ⚡ en la barra de teclas.</p>
+        <p class="muted small-note"><code data-no-i18n>\${1:nombre}</code> → <span>campo editable (⇥ salta al siguiente)</span></p>
+        <div class="sn-list">${list.length ? list.map((sn, i) => `
+          <div class="sn-item"><div><b class="mono" data-no-i18n>${esc(sn.prefix)}</b><small data-no-i18n>${esc(sn.name)} · ${esc(sn.lang === "*" ? "*" : sn.lang.toUpperCase())}</small><pre class="mono">${esc(sn.body.slice(0, 160))}</pre></div>
+          <button class="icon-btn" data-sn="edit" data-i="${i}" aria-label="Editar">${icon("pencil", 16)}</button>
+          <button class="icon-btn" data-sn="del" data-i="${i}" aria-label="Eliminar">${icon("trash", 16)}</button></div>`).join("") : `<p class="muted">Todavía no tienes snippets propios.</p>`}</div>`;
+    };
+    const edit = async (sn = {}, index = -1) => {
+      const res = await dialog({
+        title: index >= 0 ? tt("Editar snippet") : tt("Nuevo snippet"),
+        fields: [
+          { name: "prefix", label: tt("Prefijo"), value: sn.prefix || "", placeholder: "miLog" },
+          { name: "name", label: tt("Descripción"), value: sn.name || "", placeholder: "console.log con etiqueta" },
+          { name: "lang", label: tt("Lenguaje"), type: "select", value: sn.lang || "*", options: LANG_OPTIONS.map((o) => ({ ...o, label: tt(o.label) })) },
+          { name: "body", label: tt("Código"), type: "textarea", rows: 6, value: sn.body || "", placeholder: "console.log(\"${1:etiqueta}\", ${2:valor});" }
+        ],
+        ok: tt("Guardar")
+      });
+      if (!res) return;
+      if (!res.prefix.trim() || !res.body) return toast(tt("El prefijo y el código son obligatorios"));
+      const list = userSnippets();
+      const item = { prefix: res.prefix.trim(), name: res.name.trim() || res.prefix.trim(), lang: res.lang, body: res.body };
+      if (index >= 0) list[index] = item; else list.unshift(item);
+      saveUserSnippets(list);
+      toast(tt("Snippet guardado"));
+      draw();
+    };
+    body.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-sn]");
+      if (!b) return;
+      const list = userSnippets();
+      const i = Number(b.dataset.i);
+      if (b.dataset.sn === "new") return edit({ lang: "*" });
+      if (b.dataset.sn === "from-sel") {
+        const sel = editor.selection();
+        if (!sel) return toast(tt("Selecciona código en el editor primero"));
+        const lang = groupOf(editor.active()) || "*";
+        return edit({ body: sel, lang });
+      }
+      if (b.dataset.sn === "edit") return edit(list[i], i);
+      if (b.dataset.sn === "del") {
+        if (!await confirm(tt("Eliminar snippet"), `«${list[i].prefix}»`, { ok: tt("Eliminar"), danger: true })) return;
+        list.splice(i, 1);
+        saveUserSnippets(list);
+        draw();
+      }
+    });
+    draw();
   },
 
   uuid(body) { generator(body, "Cantidad", 5, (n) => Array.from({ length: n }, () => crypto.randomUUID()).join("\n")); },

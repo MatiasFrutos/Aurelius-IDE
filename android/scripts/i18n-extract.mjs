@@ -9,7 +9,7 @@ import { parsers } from "prettier/plugins/babel";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(HERE, "../web/src");
-const SKIP_FILES = new Set(["welcome.js", "templates.js", "icons.js", "outline.js", "markdown.js", "native.js", "config.js", "i18n.js"]);
+const SKIP_FILES = new Set(["snippets.js", "welcome.js", "templates.js", "icons.js", "outline.js", "markdown.js", "native.js", "config.js", "i18n.js"]);
 
 // Clases CSS y palabras de código: no son texto para traducir.
 const css = fs.readFileSync(path.join(SRC, "styles.css"), "utf8");
@@ -20,6 +20,8 @@ const CODE_WORDS = new Set([...css.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m
 const DENY = new Set(["a-{0}", "br-{0}", "c{0}", "sh{0}", "t-{0}", "mi-{0}", "nuevo.{0}", "aurelius-config-{0}.json", "aurelius@localhost",
   "Byte", "EEXIST", "ENOENT", "ENOTDIR", "ENOTEMPTY", "ENOTSUP", "gemini-2.5-flash", "Mod-e", "Mod-s", 'type="module"', "unknown[]", "Item", "Root",
   "Dockerfile", "Kotlin", "DELETE", "PATCH", "POST", "HEAD", "A-Z", "Aa", "Ctrl+S", "Ctrl+Shift+O", "Shift+Alt+F", "SHA-1", "SHA-256", "SHA-512",
+  "(0xff + 2 ** 10) / 3", "{0}{1}px {2}px {3}px {4}px {5}", "{0}{1}px {2}px {3}px 0px {4}", "0b{0}", "0o{0}", "0x{0}", "AES-GCM", "PBKDF2",
+  "aurelius:aes1:", "tools-meta.js no coincide con tools.js", "Ctrl+Shift+T", "Ctrl+Shift+Tab", "Ctrl+Tab", "users[0].name", "Data URI", "Tailwind",
   "Base64", "JSON", "HTML", "JavaScript", "TypeScript", "Markdown", "Python", "MySQL", "PostgreSQL", "SQLite", "OpenAI", "OpenRouter", "Git", "Push", "Pull",
   "Prettier", "Regex", "UUID", "Cron", "Hash", "AMOLED", "Aurelius", "Aurelius AI", "Aurelius IDE", "Tab", "Email", "PascalCase", "6px 0", "URL-safe", "Des-HTML"]);
 
@@ -52,6 +54,7 @@ function add(text, file, markup = false) {
   if (/^[a-z][\w.]*$/.test(t) && !/[áéíóúñ]/.test(t)) return; // identificadores sueltos
   if (/^[A-Z0-9_]+$/.test(t) && t.length < 4) return;
   if (DENY.has(t)) return;
+  if (/autocapitalize=|\$\{/.test(t)) return; // restos de atributos y plantillas de código
   if (t === "IA") { keys.set(t, new Set([file])); return; } // sigla visible (pestaña y título)
   if (!keys.has(t)) keys.set(t, new Set());
   keys.get(t).add(file);
@@ -120,6 +123,10 @@ for (const m of css.matchAll(/content:\s*"([^"]{3,})"/g)) add(m[1], "styles.css"
 
 // Claves usadas a través de constantes (el análisis estático no las ve).
 for (const k of ["Bienvenida"]) add(k, "forzada");
+// Descripciones de los snippets incluidos (las plantillas son código y no se traducen).
+const { BUILTIN, LANG_OPTIONS } = await import(path.join(SRC, "snippets.js"));
+for (const sn of BUILTIN) add(sn.name, "snippets.js");
+for (const o of LANG_OPTIONS) add(o.label, "snippets.js");
 
 const out = [...keys.keys()].sort((a, b) => a.localeCompare(b, "es"));
 fs.mkdirSync(path.join(SRC, "i18n"), { recursive: true });

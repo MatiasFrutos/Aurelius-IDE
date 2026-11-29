@@ -5,6 +5,7 @@ import { $, esc, pushLayer, basename, dirname } from "./ui.js";
 import * as editor from "./editor.js";
 import { t } from "./i18n.js";
 import { symbols, KIND_LABEL } from "./outline.js";
+import { forPath as snippetsFor } from "./snippets.js";
 
 const KIND_ICON = { fn: "braces", method: "braces", class: "layers", type: "layers", rule: "hash", heading: "hash", id: "link", key: "list" };
 
@@ -44,7 +45,7 @@ export async function open(initial = "") {
     <div class="palette">
       <div class="palette-input">
         ${icon("search", 18)}
-        <input type="text" placeholder="Archivo · > comandos · @ símbolo · : línea" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" />
+        <input type="text" placeholder="Archivo · > comandos · @ símbolo · / snippet · : línea" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" />
       </div>
       <div class="palette-list"></div>
     </div>`;
@@ -77,6 +78,15 @@ export async function open(initial = "") {
         .sort((a, b) => b.s - a.s)
         .slice(0, 60)
         .map(({ c }) => ({ kind: "cmd", label: t(c.label), hint: c.hint || "", icon: c.icon || "command", run: c.run }));
+    } else if (q.startsWith("/")) {
+      const term = q.slice(1).trim();
+      const list = snippetsFor(editor.active());
+      items = list
+        .map((sn) => ({ sn, s: score(term, `${sn.prefix} ${sn.name} ${t(sn.name)}`) }))
+        .filter((r) => r.s > 0)
+        .sort((a, b) => b.s - a.s)
+        .map(({ sn }) => ({ kind: "snippet", label: sn.prefix, hint: t(sn.name), icon: "zap", body: sn.body }));
+      if (!items.length) items = [{ kind: "none", label: editor.active() ? "Sin snippets para este archivo" : "Abre un archivo primero", icon: "info" }];
     } else if (q.startsWith("@")) {
       const term = q.slice(1).trim();
       const path = editor.active();
@@ -94,7 +104,8 @@ export async function open(initial = "") {
     } else {
       const term = q.trim();
       const recent = (session.recent || []).filter((p) => p.startsWith(project + "/"));
-      const pool = term ? files : [...new Set([...recent, ...files])];
+      const favs = (session.favorites || []).filter((p) => p.startsWith(project + "/"));
+      const pool = term ? files : [...new Set([...favs, ...recent, ...files])];
       items = pool
         .map((p) => ({ p, s: term ? score(term, p.slice(project.length + 1)) + score(term, basename(p)) * 2 : 1 }))
         .filter((x) => x.s > 0)
@@ -106,7 +117,7 @@ export async function open(initial = "") {
     list.innerHTML = items.length
       ? items.map((it, i) => `<button class="palette-item ${i === sel ? "sel" : ""}" data-i="${i}">
           ${it.kind === "file" ? fileBadge(it.label) : icon(it.icon, 17)}
-          <span class="pi-label">${esc(it.label)}</span>
+          <span class="pi-label"${it.kind === "file" || it.kind === "snippet" ? " data-no-i18n" : ""}>${esc(it.label)}</span>
           ${it.hint ? `<small>${esc(it.hint)}</small>` : ""}
         </button>`).join("")
       : `<div class="palette-empty">Sin resultados</div>`;
@@ -118,6 +129,7 @@ export async function open(initial = "") {
     close();
     if (it.kind === "file") document.dispatchEvent(new CustomEvent("aurelius:open", { detail: { path: it.path } }));
     else if (it.kind === "cmd") setTimeout(() => it.run(), 30);
+    else if (it.kind === "snippet") setTimeout(() => editor.insertSnippet(it.body), 30);
     else if (it.kind === "line" && Number.isFinite(it.line)) document.dispatchEvent(new CustomEvent("aurelius:goto", { detail: { line: it.line } }));
   };
 
