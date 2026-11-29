@@ -176,6 +176,9 @@ final class NativeBridge {
             case "app.haptic": haptic(); return true;
             case "app.open": ((MainActivity) activity).openExternal(a.optString("url")); return true;
             case "app.share": share(a); return true;
+            case "app.keepAwake": ((MainActivity) activity).setKeepAwake(a.optBoolean("on")); return true;
+            case "app.fullscreen": ((MainActivity) activity).setFullscreen(a.optBoolean("on")); return true;
+            case "fs.du": return du(a.optString("path"));
             case "app.exit": activity.runOnUiThread(new Runnable() { public void run() { activity.finishAndRemoveTask(); } }); return true;
             case "shell.open": return shellOpen(a);
             case "shell.write": shellWrite(a); return true;
@@ -289,6 +292,33 @@ final class NativeBridge {
                 walk(f, out, limit);
             } else {
                 out.put(relative(f));
+            }
+        }
+    }
+
+    /** Archivos, carpetas y bytes de una carpeta (para el panel de inicio). */
+    private JSONObject du(String rel) throws Exception {
+        long[] acc = new long[3];
+        duWalk(resolve(rel), acc, 0);
+        JSONObject o = new JSONObject();
+        o.put("files", acc[0]);
+        o.put("dirs", acc[1]);
+        o.put("bytes", acc[2]);
+        o.put("mtime", resolve(rel).lastModified());
+        return o;
+    }
+
+    private void duWalk(File dir, long[] acc, int depth) {
+        File[] kids = dir.listFiles();
+        if (kids == null || depth > 24) return;
+        for (File f : kids) {
+            if (f.isDirectory()) {
+                if (SKIP_DIRS.contains(f.getName())) continue;
+                acc[1]++;
+                duWalk(f, acc, depth + 1);
+            } else {
+                acc[0]++;
+                acc[2] += f.length();
             }
         }
     }

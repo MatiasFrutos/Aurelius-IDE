@@ -31,8 +31,12 @@ const comp = {
   gutter: new Compartment(),
   indent: new Compartment(),
   complete: new Compartment(),
-  brackets: new Compartment()
+  brackets: new Compartment(),
+  lock: new Compartment()
 };
+
+let locked = false;
+const LARGE_FILE = 1_500_000; // sin resaltado por encima de ~1,5 MB para mantener la fluidez
 
 /* ------------------------------------------------------------------ */
 /* Tema: colores por variables CSS (cambiar de tema no reconfigura)    */
@@ -102,7 +106,8 @@ function compartmentValues() {
     gutter: settings.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
     indent: [indentUnit.of(" ".repeat(settings.tabSize)), EditorState.tabSize.of(settings.tabSize)],
     complete: settings.autocomplete ? autocompletion({ activateOnTyping: true, maxRenderedOptions: 40, icons: true }) : [],
-    brackets: settings.bracketClose ? closeBrackets() : []
+    brackets: settings.bracketClose ? closeBrackets() : [],
+    lock: locked ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []
   };
 }
 
@@ -131,7 +136,7 @@ function extensions(lang = []) {
       ...foldKeymap,
       ...completionKeymap,
       indentWithTab,
-      { key: "Mod-s", run: () => { save(); return true; }, preventDefault: true }
+      { key: "Mod-s", run: () => { emit("save-request", { path: activePath }); return true; }, preventDefault: true }
     ]),
     theme,
     mobileAttrs,
@@ -141,6 +146,7 @@ function extensions(lang = []) {
     comp.indent.of(v.indent),
     comp.complete.of(v.complete),
     comp.brackets.of(v.brackets),
+    comp.lock.of(v.lock),
     EditorView.updateListener.of(onUpdate)
   ];
 }
@@ -152,7 +158,8 @@ function reconfigureEffects() {
     comp.gutter.reconfigure(v.gutter),
     comp.indent.reconfigure(v.indent),
     comp.complete.reconfigure(v.complete),
-    comp.brackets.reconfigure(v.brackets)
+    comp.brackets.reconfigure(v.brackets),
+    comp.lock.reconfigure(v.lock)
   ];
 }
 
@@ -238,7 +245,32 @@ export function languageName(path) {
   return findLanguage(path)?.name || "Texto";
 }
 
+/** LanguageSupport de una ruta (o [] si no hay), para visores de solo lectura. */
+export async function languageSupport(path) {
+  const desc = findLanguage(path);
+  if (!desc) return [];
+  try { return desc.support || await desc.load(); } catch { return []; }
+}
+
+/** Extensiones visuales comunes (tema + resaltado) para visores como el de diferencias. */
+export function viewerExtensions() {
+  return [theme, syntaxHighlighting(highlight, { fallback: true }), EditorView.lineWrapping, EditorState.readOnly.of(true), EditorView.editable.of(false), mobileAttrs];
+}
+
+/** Precarga lenguajes en segundo plano para que el primer archivo abra al instante. */
+export function preloadLanguages(names) {
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
+  let i = 0;
+  const next = () => {
+    const desc = languages.find((l) => l.name === names[i++]);
+    if (!desc) return;
+    desc.load().catch(() => {}).finally(() => { if (i < names.length) idle(next); });
+  };
+  idle(next);
+}
+
 async function loadLanguage(doc) {
+  if (doc.large) return;
   const desc = findLanguage(doc.path);
   if (!desc) return;
   try {
@@ -328,7 +360,8 @@ export async function open(path, { line, col = 0, focus = false, select = 0 } = 
 function addDoc(path, text, { dirty = false } = {}) {
   const cursor = Math.min(session.cursors[path] ?? 0, text.length);
   const state = EditorState.create({ doc: text, selection: EditorSelection.cursor(cursor), extensions: extensions() });
-  const doc = { path, state, saved: dirty ? EditorState.create({ doc: "" }).doc : state.doc, dirty, scroll: null };
+  const doc = { path, state, saved: dirty ? EditorState.create({ doc: "" }).doc : state.doc, dirty, scroll: null, large: text.length > LARGE_FILE };
+  if (doc.large) setTimeout(() => toast("Archivo grande: resaltado desactivado para mantener la fluidez", { ms: 2600 }), 300);
   docs.set(path, doc);
   if (!session.tabs.includes(path)) session.tabs.push(path);
   session.recent = [path, ...session.recent.filter((p) => p !== path)].slice(0, 30);
@@ -356,13 +389,14 @@ export async function save(path = activePath, { quiet = false } = {}) {
   if (path === activePath) doc.state = view.state;
   const text = doc.state.doc.toString();
   const snapshot = doc.state.doc;
+  const previous = doc.saved.toString();
   try {
     await fs.write(path, text);
     doc.saved = snapshot;
     const current = path === activePath ? view.state.doc : doc.state.doc;
     doc.dirty = !current.eq(snapshot);
     emit("dirty", { path, dirty: doc.dirty });
-    emit("saved", { path });
+    emit("saved", { path, previous, text });
     if (!quiet) toast(`Guardado ${basename(path)}`, { ms: 1200 });
     return true;
   } catch (err) {
@@ -460,6 +494,39 @@ export function textOf(path) {
 /* ------------------------------------------------------------------ */
 /* Acciones de edición (teclas extra, menús, IA)                       */
 /* ------------------------------------------------------------------ */
+
+export function isLocked() {
+  return locked;
+}
+
+/** Modo lectura: desplazarse sin que salte el teclado. */
+export function setLocked(on) {
+  locked = Boolean(on);
+  if (view && activePath) view.dispatch({ effects: comp.lock.reconfigure(compartmentValues().lock) });
+  if (locked) blur();
+  emit("lock", { locked });
+}
+
+/** Sustituye el texto de una pestaña abierta como un cambio deshacible (p. ej. formatear, aplicar IA). */
+export function applyText(path, text) {
+  const doc = docs.get(path);
+  if (!doc) return false;
+  if (path === activePath) {
+    const cur = view.state.doc.toString();
+    if (cur === text) return true;
+    // Cambio mínimo: conserva cursor y scroll mejor que reemplazarlo todo.
+    let start = 0;
+    while (start < cur.length && start < text.length && cur.charCodeAt(start) === text.charCodeAt(start)) start++;
+    let endA = cur.length, endB = text.length;
+    while (endA > start && endB > start && cur.charCodeAt(endA - 1) === text.charCodeAt(endB - 1)) { endA--; endB--; }
+    view.dispatch({ changes: { from: start, to: endA, insert: text.slice(start, endB) }, userEvent: "input.replace" });
+  } else {
+    doc.state = doc.state.update({ changes: { from: 0, to: doc.state.doc.length, insert: text } }).state;
+    doc.dirty = true;
+    emit("dirty", { path, dirty: true });
+  }
+  return true;
+}
 
 export function hasDoc() {
   return Boolean(activePath);

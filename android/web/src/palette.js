@@ -2,6 +2,10 @@
 import { icon, fileBadge } from "./icons.js";
 import { session } from "./store.js";
 import { $, esc, pushLayer, basename, dirname } from "./ui.js";
+import * as editor from "./editor.js";
+import { symbols, KIND_LABEL } from "./outline.js";
+
+const KIND_ICON = { fn: "braces", method: "braces", class: "layers", type: "layers", rule: "hash", heading: "hash", id: "link", key: "list" };
 
 let commands = [];
 let filesProvider = async () => [];
@@ -39,7 +43,7 @@ export async function open(initial = "") {
     <div class="palette">
       <div class="palette-input">
         ${icon("search", 18)}
-        <input type="text" placeholder="Buscar archivo · > comandos · : línea" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" />
+        <input type="text" placeholder="Archivo · > comandos · @ símbolo · : línea" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" />
       </div>
       <div class="palette-list"></div>
     </div>`;
@@ -50,6 +54,7 @@ export async function open(initial = "") {
   let items = [];
   let sel = 0;
   let files = [];
+  let syms = null;
   const project = session.project;
 
   const close = () => {
@@ -71,6 +76,17 @@ export async function open(initial = "") {
         .sort((a, b) => b.s - a.s)
         .slice(0, 60)
         .map(({ c }) => ({ kind: "cmd", label: c.label, hint: c.hint || "", icon: c.icon || "command", run: c.run }));
+    } else if (q.startsWith("@")) {
+      const term = q.slice(1).trim();
+      const path = editor.active();
+      if (!syms) syms = path ? symbols(path, editor.textOf(path) || "") : [];
+      items = syms
+        .map((x) => ({ x, s: score(term, x.name) }))
+        .filter((r) => r.s > 0)
+        .sort((a, b) => (term ? b.s - a.s : a.x.line - b.x.line))
+        .slice(0, 200)
+        .map(({ x }) => ({ kind: "line", label: `${"\u2002".repeat(term ? 0 : x.depth)}${x.name}`, hint: `${KIND_LABEL[x.kind] || ""} · línea ${x.line}`, icon: KIND_ICON[x.kind] || "hash", line: x.line }));
+      if (!items.length) items = [{ kind: "none", label: path ? "Sin símbolos en este archivo" : "Abre un archivo primero", icon: "info" }];
     } else if (q.startsWith(":")) {
       const n = parseInt(q.slice(1), 10);
       items = [{ kind: "line", label: Number.isFinite(n) ? `Ir a la línea ${n}` : "Escribe un número de línea", icon: "hash", line: n }];

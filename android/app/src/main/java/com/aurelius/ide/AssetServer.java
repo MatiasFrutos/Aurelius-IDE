@@ -9,6 +9,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -21,16 +22,45 @@ final class AssetServer {
 
     private final Context context;
     private final File workspace;
+    private final String token;
+    private byte[] indexCache;
 
-    AssetServer(Context context, File workspace) {
+    AssetServer(Context context, File workspace, String token) {
         this.context = context;
         this.workspace = workspace;
+        this.token = token;
+    }
+
+    /**
+     * index.html con el token del puente incrustado: la interfaz puede hablar con
+     * Android desde el primer milisegundo, sin esperar a onPageFinished. Solo el
+     * documento principal lo acepta (window.top === window).
+     */
+    private synchronized InputStream index() throws IOException {
+        if (indexCache == null) {
+            String html = new String(readAll(context.getAssets().open("www/index.html")), StandardCharsets.UTF_8);
+            String inject = "<script>if(window.top===window)window.__aurBootToken=\"" + token + "\";</script>";
+            html = html.replaceFirst("(?i)<head>", "<head>" + inject);
+            indexCache = html.getBytes(StandardCharsets.UTF_8);
+        }
+        return new ByteArrayInputStream(indexCache);
+    }
+
+    private static byte[] readAll(InputStream in) throws IOException {
+        try (InputStream is = in) {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[16 * 1024];
+            int n;
+            while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
+            return bo.toByteArray();
+        }
     }
 
     WebResourceResponse serve(Uri url) {
         String path = url.getPath();
         if (path == null || path.isEmpty() || "/".equals(path)) path = "/index.html";
         try {
+            if ("/index.html".equals(path)) return response("text/html", index(), "no-store");
             String assetPath = "www" + path;
             InputStream in = context.getAssets().open(assetPath);
             return response(mime(path), in, path.endsWith(".html") ? "no-cache" : "public, max-age=31536000, immutable");

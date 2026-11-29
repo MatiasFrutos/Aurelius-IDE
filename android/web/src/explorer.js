@@ -4,6 +4,7 @@ import { session, saveSession } from "./store.js";
 import * as editor from "./editor.js";
 import { icon, fileBadge } from "./icons.js";
 import { $, esc, sheet, prompt, confirm, toast, onLongPress, basename, dirname, joinPath } from "./ui.js";
+import { TEMPLATES } from "./templates.js";
 
 export const events = new EventTarget();
 const emit = (type, detail) => events.dispatchEvent(new CustomEvent(type, { detail }));
@@ -98,18 +99,31 @@ async function projectPicker() {
 }
 
 export async function newProject() {
-  const name = await prompt("Nuevo proyecto", "", { placeholder: "mi-proyecto" });
+  const tplId = await sheet({
+    title: "Nuevo proyecto",
+    subtitle: "Elige una plantilla",
+    items: TEMPLATES.map((t) => ({ label: t.name, hint: t.desc, icon: t.icon, value: t.id }))
+  });
+  if (!tplId) return;
+  const tpl = TEMPLATES.find((t) => t.id === tplId);
+  const name = await prompt("Nombre del proyecto", tpl.id === "empty" ? "" : `mi-${tpl.id}`, { placeholder: "mi-proyecto" });
   if (!name) return;
   const clean = name.replace(/[\\/:*?"<>|]/g, "-");
   const st = await fs.stat(clean);
   if (st.exists) return toast("Ya existe un proyecto con ese nombre", { kind: "warn" });
   await fs.mkdir(clean);
-  await fs.write(joinPath(clean, "README.md"), `# ${clean}\n\nProyecto creado con Aurelius IDE.\n`);
+  for (const [rel, text] of Object.entries(tpl.files)) await fs.write(joinPath(clean, rel), text);
+  for (const rel of Object.keys(tpl.files)) {
+    const d = dirname(joinPath(clean, rel));
+    if (d !== clean) expanded.add(d);
+  }
+  session.expanded = [...expanded];
   await setProject(clean);
   toast(`Proyecto «${clean}» creado`);
+  if (tpl.open) emit("open", { path: joinPath(clean, tpl.open) });
 }
 
-async function importFolder() {
+export async function importFolder() {
   if (!isNative) return toast("Disponible en Android");
   try {
     const res = await call("import.folder");
@@ -121,7 +135,7 @@ async function importFolder() {
   }
 }
 
-async function importZip() {
+export async function importZip() {
   if (!isNative) return toast("Disponible en Android");
   try {
     const name = await call("import.zip");

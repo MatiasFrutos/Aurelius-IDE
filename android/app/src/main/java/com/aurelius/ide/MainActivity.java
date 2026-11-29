@@ -80,9 +80,12 @@ public class MainActivity extends Activity {
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         if (Build.VERSION.SDK_INT >= 26) s.setSafeBrowsingEnabled(false);
+        // Fluidez: el WebView rasteriza fuera de pantalla y su renderer no se degrada en primer plano.
+        s.setOffscreenPreRaster(true);
+        if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true);
 
         bridge = new NativeBridge(this, web);
-        assets = new AssetServer(this, bridge.workspaceRoot());
+        assets = new AssetServer(this, bridge.workspaceRoot(), bridge.token());
         web.addJavascriptInterface(bridge, "AureliusNative");
 
         web.setWebViewClient(new WebViewClient() {
@@ -181,6 +184,42 @@ public class MainActivity extends Activity {
                         else flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
                     }
                     decor.setSystemUiVisibility(flags);
+                }
+            }
+        });
+    }
+
+    void setKeepAwake(final boolean on) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            }
+        });
+    }
+
+    /** Modo inmersivo: oculta las barras del sistema (se muestran deslizando desde el borde). */
+    void setFullscreen(final boolean on) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                Window w = getWindow();
+                if (Build.VERSION.SDK_INT >= 30) {
+                    WindowInsetsController c = w.getInsetsController();
+                    if (c == null) return;
+                    if (on) {
+                        c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                        c.hide(WindowInsets.Type.systemBars());
+                    } else {
+                        c.show(WindowInsets.Type.systemBars());
+                    }
+                } else {
+                    View decor = w.getDecorView();
+                    int immersive = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION;
+                    int flags = decor.getSystemUiVisibility();
+                    decor.setSystemUiVisibility(on ? flags | immersive : flags & ~immersive);
                 }
             }
         });

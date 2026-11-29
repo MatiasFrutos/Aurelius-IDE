@@ -4,6 +4,7 @@ import { httpStream, call } from "./native.js";
 import { session } from "./store.js";
 import * as editor from "./editor.js";
 import { render as renderMd } from "./markdown.js";
+import { showDiff } from "./diff.js";
 import { icon } from "./icons.js";
 import { $, esc, toast, sheet, dialog, prompt, confirm, basename, joinPath, timeAgo } from "./ui.js";
 
@@ -291,8 +292,12 @@ async function codeAction(act, index) {
       document.dispatchEvent(new CustomEvent("aurelius:show-editor"));
       return toast("Selección reemplazada · deshacer con ↶");
     }
-    if (!await confirm("Aplicar al archivo", `¿Reemplazar todo el contenido de «${basename(editor.active())}» con este bloque? Puedes deshacerlo.`, { ok: "Reemplazar" })) return;
-    editor.replaceAll(code);
+    const path = editor.active();
+    const current = editor.textOf(path) ?? "";
+    const ok = await showDiff({ title: "Aplicar al archivo", subtitle: `${basename(path)} · revisa los cambios`, path, original: current, modified: code.endsWith("\n") || !current.endsWith("\n") ? code : `${code}\n`, accept: "Aplicar" });
+    if (ok === null) return toast("El archivo ya tiene ese contenido");
+    if (!ok) return;
+    editor.applyText(path, code.endsWith("\n") || !current.endsWith("\n") ? code : `${code}\n`);
     document.dispatchEvent(new CustomEvent("aurelius:show-editor"));
     toast("Archivo actualizado · deshacer con ↶");
   }
@@ -358,11 +363,13 @@ async function complete() {
   let raw = "";
   let sseBuf = "";
   let frame = 0;
+  const replyIndex = chat.messages.indexOf(reply);
+  const before = chat.messages.slice(0, replyIndex).filter((m) => m.role === "assistant").reduce((n, m) => n + renderMd(m.content).blocks.length, 0);
+  let el = null;
   const paint = () => {
     frame = 0;
-    const el = msgsEl.querySelector(`.msg.assistant[data-i="${chat.messages.indexOf(reply)}"] .md`);
+    el = el || msgsEl.querySelector(`.msg.assistant[data-i="${replyIndex}"] .md`);
     if (!el) return;
-    const before = chat.messages.slice(0, chat.messages.indexOf(reply)).filter((m) => m.role === "assistant").reduce((n, m) => n + renderMd(m.content).blocks.length, 0);
     const nearEnd = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 120;
     el.innerHTML = renderMd(reply.content, { blockOffset: before }).html || '<span class="typing"><i></i><i></i><i></i></span>';
     decorateBlocks();

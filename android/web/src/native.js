@@ -4,7 +4,8 @@
 const listeners = new Map();
 const pending = new Map();
 let seq = 0;
-let token = null;
+// Token incrustado en index.html por AssetServer (solo en el documento principal).
+let token = (window.top === window && window.__aurBootToken) || null;
 const waitingToken = [];
 
 export const isNative = typeof window.AureliusNative !== "undefined";
@@ -168,6 +169,12 @@ async function mockCall(method, a = {}) {
     case "http.request": mockHttp(a); return true;
     case "http.abort": mockAborts.get(a.id)?.abort(); return true;
     case "sync.info": return { linked: false };
+    case "fs.du": {
+      const prefix = n(a.path) ? n(a.path) + "/" : "";
+      const keys = Object.keys(mock.files).filter((k) => k.startsWith(prefix) && !k.endsWith("/"));
+      return { files: keys.length, dirs: 0, bytes: keys.reduce((t, k) => t + mock.files[k].length, 0), mtime: Date.now() };
+    }
+    case "app.keepAwake": case "app.fullscreen": case "app.theme": case "app.haptic": return true;
     case "import.files": case "import.folder": case "import.zip": case "export.zip": case "export.file": case "export.folder":
       throw new Error("Disponible solo en Android");
     default: return null;
@@ -217,7 +224,8 @@ export const fs = {
   rename: (from, to) => call("fs.rename", { from, to }),
   copy: (from, to) => call("fs.copy", { from, to }),
   stat: (path) => call("fs.stat", { path }),
-  search: (opts) => call("fs.search", opts)
+  search: (opts) => call("fs.search", opts),
+  du: (path) => call("fs.du", { path })
 };
 
 /** Petición HTTP en streaming. onData recibe texto; devuelve {status, abort, done}. */

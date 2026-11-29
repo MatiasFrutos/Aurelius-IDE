@@ -49,8 +49,10 @@ if command -v d8 >/dev/null 2>&1; then DEXER=d8
 elif command -v dalvik-exchange >/dev/null 2>&1; then DEXER=dx
 else echo "Falta un dexer: instala 'dalvik-exchange' (dx) o 'd8'." >&2; exit 1; fi
 
-VERSION_NAME="$(node -p "require('$ROOT/package.json').version" 2>/dev/null || echo 1.0.0)"
-VERSION_CODE="${AURELIUS_VERSION_CODE:-$(echo "$VERSION_NAME" | awk -F. '{ printf "%d", ($1*10000)+($2*100)+$3 }')}"
+# Versión propia de la app Android (android/version.json): versionCode debe crecer en cada entrega
+# para que Android acepte el APK como actualización.
+VERSION_NAME="$(node -p "require('$HERE/version.json').versionName" 2>/dev/null || echo 1.0.0)"
+VERSION_CODE="${AURELIUS_VERSION_CODE:-$(node -p "require('$HERE/version.json').versionCode" 2>/dev/null || echo 1)}"
 
 # ---------------------------------------------------------------- framework
 mkdir -p "$TOOLS"

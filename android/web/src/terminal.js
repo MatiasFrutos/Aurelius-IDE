@@ -12,7 +12,6 @@ let shellId = "";
 let cwd = "";
 let home = "";
 let running = false;
-let buffer = "";
 let carry = "";
 let renderQueued = false;
 const hist = JSON.parse(localStorage.getItem("aurelius.mobile.termhist") || "[]");
@@ -91,7 +90,9 @@ async function ensureShell() {
     const res = await call("shell.open", { id: shellId, cwd: start });
     home = res?.home || "";
     cwd = start;
-    if (!buffer) {
+    // Colores en ls cuando toybox lo admite (sin PTY, "auto" nunca colorea).
+    call("shell.write", { id: shellId, data: "ls --color=always / >/dev/null 2>&1 && alias ls='ls --color=always'\n" }).catch(() => {});
+    if (!out.childNodes.length) {
       append(isNative
         ? `Aurelius · shell de Android (sin PTY). Carpeta: ${start || "workspace"}\nLos comandos interactivos (vi, top…) no están disponibles.\n\n`
         : "", "sys");
@@ -114,8 +115,9 @@ export function focusInput() {
 
 export async function exec(cmd) {
   if (cmd.trim() === "clear") {
-    buffer = "";
-    out.innerHTML = "";
+    out.textContent = "";
+    total = 0;
+    sgr = { fg: "", bold: false, dim: false };
     return;
   }
   await ensureShell();
@@ -182,35 +184,81 @@ function ingest(data) {
 }
 
 function clean(text) {
-  // Quita secuencias ANSI (colores, cursor) que no se interpretan aquí.
-  return text.replace(/\u001b\[[0-9;?]*[ -\/]*[@-~]/g, "").replace(/\u001b\][^\u0007]*\u0007/g, "").replace(/\r(?!\n)/g, "");
+  // Conserva los colores (SGR); quita el resto de secuencias de control de cursor/ventana.
+  return text
+    .replace(/\u001b\][^\u0007]*(\u0007|\u001b\\)/g, "")
+    .replace(/\u001b\[[0-9;?]*[ -\/]*[@-ln-~]/g, "")
+    .replace(/\r(?!\n)/g, "");
 }
+
+/* Salida incremental: solo se añaden nodos nuevos (sin repintar todo el historial). */
+const pendingOut = [];
+let total = 0;
+let sgr = { fg: "", bold: false, dim: false };
 
 function append(text, kind = "") {
   if (!text) return;
-  text = text.replace(/\u0000/g, "");
-  buffer += kind ? `\u0000${kind}\u0000${text}\u0000/\u0000` : text;
-  if (buffer.length > MAX_OUTPUT) buffer = buffer.slice(buffer.length - MAX_OUTPUT * 0.8);
+  pendingOut.push([text, kind]);
   if (!renderQueued) {
     renderQueued = true;
     requestAnimationFrame(render);
   }
 }
 
+const ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
+
+function ansiFragment(text, frag) {
+  const re = /\u001b\[([0-9;]*)m/g;
+  let last = 0, m;
+  const push = (chunk) => {
+    if (!chunk) return;
+    if (!sgr.fg && !sgr.bold && !sgr.dim) { frag.append(chunk); return; }
+    const span = document.createElement("span");
+    span.className = [sgr.fg && `a-${sgr.fg}`, sgr.bold && "a-bold", sgr.dim && "a-dim"].filter(Boolean).join(" ");
+    span.textContent = chunk;
+    frag.append(span);
+  };
+  while ((m = re.exec(text))) {
+    push(text.slice(last, m.index));
+    last = re.lastIndex;
+    const codes = m[1] === "" ? [0] : m[1].split(";").map(Number);
+    for (let i = 0; i < codes.length; i++) {
+      const c = codes[i];
+      if (c === 0) sgr = { fg: "", bold: false, dim: false };
+      else if (c === 1) sgr.bold = true;
+      else if (c === 2) sgr.dim = true;
+      else if (c === 22) { sgr.bold = false; sgr.dim = false; }
+      else if (c >= 30 && c <= 37) sgr.fg = ANSI[c - 30];
+      else if (c >= 90 && c <= 97) sgr.fg = `br-${ANSI[c - 90]}`;
+      else if (c === 39) sgr.fg = "";
+      else if (c === 38 || c === 48) i += codes[i + 1] === 5 ? 2 : 4; // 256/RGB: se ignora el color exacto
+    }
+  }
+  push(text.slice(last));
+}
+
 function render() {
   renderQueued = false;
-  const parts = buffer.split("\u0000");
-  let html = "";
-  for (let i = 0; i < parts.length; i++) {
-    if (parts[i] === "/" ) continue;
-    if (["cmd", "err", "sys"].includes(parts[i]) && i + 1 < parts.length) {
-      html += `<span class="t-${parts[i]}">${esc(parts[i + 1])}</span>`;
-      i += 1;
-    } else html += esc(parts[i]);
-  }
+  if (!pendingOut.length) return;
   const box = out.parentElement;
   const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
-  out.innerHTML = html;
+  const frag = document.createDocumentFragment();
+  for (const [text, kind] of pendingOut.splice(0)) {
+    total += text.length;
+    if (kind) {
+      const span = document.createElement("span");
+      span.className = `t-${kind}`;
+      span.textContent = text.replace(/\u001b\[[0-9;]*m/g, "");
+      frag.append(span);
+    } else {
+      ansiFragment(text, frag);
+    }
+  }
+  out.append(frag);
+  while (total > MAX_OUTPUT && out.firstChild) {
+    total -= out.firstChild.textContent.length;
+    out.firstChild.remove();
+  }
   if (atEnd) scrollEnd();
 }
 

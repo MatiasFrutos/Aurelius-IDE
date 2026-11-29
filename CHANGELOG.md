@@ -2,6 +2,18 @@
 
 Historial de cambios de Aurelius IDE (movido desde el README).
 
+## Android 1.1 — más herramientas, más fluida, más premium
+
+- **Inicio**: nuevo panel con el proyecto activo (archivos, tamaño, última modificación), acciones rápidas, recientes, proyectos, herramientas e IA.
+- **Herramientas**: 16 utilidades sin conexión (JSON → TypeScript, Base64, URL, hash, JWT, regex, colores, timestamps, UUID, contraseñas, lorem, comparar textos…).
+- **Formatear con Prettier** (sin conexión, carga bajo demanda) y formatear al guardar.
+- **Visor de diferencias**: la IA ya no reemplaza a ciegas; también para cambios sin guardar e historial.
+- **Historial local** de versiones por archivo con restaurar.
+- **Ir a símbolo** (`@`), **modo lectura** sin teclado, **pantalla completa** inmersiva, mantener pantalla encendida, visor de imágenes.
+- **Plantillas** de proyecto (Web, Tailwind, React sin build, Express, Python, Notas).
+- **Fluidez**: el puente nativo está listo desde el primer milisegundo (token en `index.html`), precarga de lenguajes en segundo plano, terminal con salida incremental y colores ANSI, WebView con prerasterizado y prioridad alta, diferencias y Prettier fuera del paquete inicial.
+- **Diseño**: transiciones con muelle, respuesta táctil uniforme, nueva navegación (Inicio · Editor · Buscar · Terminal · IA) y tablet a pantalla completa en Inicio/Herramientas/Ajustes.
+
 ## Android 1.0 — nueva app móvil
 
 Nueva carpeta [`android/`](android/README.md) con la app para Android (APK de ~1 MB, Android 7.0+):

@@ -12,11 +12,17 @@ import * as ai from "./ai.js";
 import * as preview from "./preview.js";
 import * as palette from "./palette.js";
 import * as keybar from "./keybar.js";
+import * as home from "./home.js";
+import * as tools from "./tools.js";
+import * as history from "./history.js";
+import { canFormat, format } from "./format.js";
 import { icon, fileBadge } from "./icons.js";
 import { WELCOME_PROJECT, WELCOME_FILES } from "./welcome.js";
 import { $, $$, esc, toast, sheet, confirm, popLayer, basename, dirname, joinPath, prompt } from "./ui.js";
 
 const VIEWS = {
+  home: { title: "Inicio", icon: "home" },
+  tools: { title: "Herramientas", icon: "wrench" },
   editor: { title: "Editor", icon: "code" },
   search: { title: "Buscar", icon: "search" },
   terminal: { title: "Terminal", icon: "terminal" },
@@ -49,6 +55,7 @@ function shell() {
         <button class="icon-btn" data-act="drawer" aria-label="Archivos">${icon("menu", 20)}</button>
         <div class="tabs" role="tablist"></div>
         <div class="view-title"></div>
+        <button class="icon-btn lock-btn" data-act="lock" aria-label="Modo lectura">${icon("unlock", 18)}</button>
         <button class="icon-btn save-btn" data-act="save" aria-label="Guardar">${icon("save", 19)}</button>
         <button class="icon-btn" data-act="palette" aria-label="Buscar archivo">${icon("search", 19)}</button>
         <button class="icon-btn run-btn" data-act="run" aria-label="Ejecutar">${icon("play", 19)}</button>
@@ -62,6 +69,8 @@ function shell() {
           <div class="editor-empty" id="editor-empty"></div>
           <div class="statusbar" id="statusbar"></div>
         </section>
+        <section class="view" data-view="home"></section>
+        <section class="view" data-view="tools"></section>
         <section class="view" data-view="search"></section>
         <section class="view" data-view="terminal"></section>
         <section class="view" data-view="ai"></section>
@@ -70,7 +79,7 @@ function shell() {
       </main>
       <div class="keybar" id="keybar"></div>
       <nav class="bottomnav">
-        <button data-nav="files">${icon("folder", 21)}<span>Archivos</span></button>
+        <button data-nav="home">${icon("home", 21)}<span>Inicio</span></button>
         <button data-nav="editor">${icon("code", 21)}<span>Editor</span></button>
         <button data-nav="search">${icon("search", 21)}<span>Buscar</span></button>
         <button data-nav="terminal">${icon("terminal", 21)}<span>Terminal</span></button>
@@ -112,6 +121,7 @@ export function showView(name, { focus = false } = {}) {
   if (name === "search" && focus) search.focus(editor.selection().split("\n")[0] || "");
   if (name === "ai" && focus) ai.focusInput();
   if (name === "settings") renderSettings();
+  if (name === "home") home.render();
   if (name === "editor") requestAnimationFrame(() => editor.getView()?.requestMeasure());
   if (!wide()) closeDrawer();
   updateChrome();
@@ -140,7 +150,9 @@ function back() {
   if (drawerOpen) { closeDrawer(); return true; }
   const view = editor.getView();
   if (view && view.dom.querySelector(".cm-search")) { editor.run("find"); return true; }
-  if (currentView !== "editor") { showView("editor"); return true; }
+  if (currentView === "tools" && tools.back()) return true;
+  if (document.body.classList.contains("zen")) { setZen(false); return true; }
+  if (currentView !== "editor" && currentView !== "home") { showView(editor.active() ? "editor" : "home"); return true; }
   if (keyboardOpen) { editor.blur(); return true; }
   return false;
 }
@@ -170,6 +182,9 @@ function updateChrome() {
   const dirty = path && editor.isDirty(path);
   $(".save-btn").classList.toggle("show", Boolean(dirty) && !settings.autosave);
   $(".save-btn").classList.toggle("dirty", Boolean(dirty));
+  $(".lock-btn").classList.toggle("show", Boolean(path));
+  $(".lock-btn").classList.toggle("on", editor.isLocked());
+  $(".lock-btn").innerHTML = icon(editor.isLocked() ? "lock" : "unlock", 18);
   const runnable = path && (preview.kindOf(path));
   $(".run-btn").classList.toggle("show", Boolean(runnable));
   $("#editor-empty").classList.toggle("show", !path);
@@ -205,7 +220,14 @@ function renderEmpty() {
     </div>`;
 }
 
+const IMAGE_RE = /\.(png|jpe?g|gif|webp|svg|ico|bmp)$/i;
+
 async function openFile(path, opts = {}) {
+  if (IMAGE_RE.test(path) && !/\.svg$/i.test(path)) {
+    await preview.show(path);
+    showView("preview");
+    return;
+  }
   const ok = await editor.open(path, opts);
   if (!ok) return;
   showView("editor");
@@ -247,13 +269,20 @@ async function moreMenu() {
   const items = [
     ...(path ? [
       { label: "Buscar y reemplazar en el archivo", icon: "search", value: "find" },
+      { label: "Ir a símbolo…", icon: "braces", value: "symbol", hint: "Funciones, clases, títulos" },
       { label: "Ir a línea…", icon: "hash", value: "goto" },
+      ...(canFormat(path) ? [{ label: "Formatear documento", icon: "format", value: "format", hint: "Prettier" }] : []),
+      { label: "Historial local", icon: "history", value: "history", hint: "Versiones anteriores de este archivo" },
+      { label: "Ver cambios sin guardar", icon: "diff", value: "unsaved" },
+      { label: editor.isLocked() ? "Salir del modo lectura" : "Modo lectura", icon: editor.isLocked() ? "unlock" : "lock", value: "lock", hint: "Desplázate sin que aparezca el teclado" },
       { label: "Preguntar a la IA sobre esto", icon: "sparkles", value: "ask" },
       { label: "Guardar", icon: "save", value: "save", hint: settings.autosave ? "El autoguardado está activo" : "" },
       { label: "Cerrar las demás pestañas", icon: "x", value: "close-others" },
       "-"
     ] : []),
     { label: "Paleta de comandos", icon: "command", value: "commands" },
+    { label: "Herramientas", icon: "wrench", value: "tools" },
+    { label: document.body.classList.contains("zen") ? "Salir de pantalla completa" : "Pantalla completa", icon: document.body.classList.contains("zen") ? "minimize" : "maximize", value: "zen" },
     { label: settings.wordWrap ? "Desactivar ajuste de línea" : "Activar ajuste de línea", icon: "wrap", value: "wrap" },
     { label: "Ajustes", icon: "settings", value: "settings" }
   ];
@@ -261,6 +290,13 @@ async function moreMenu() {
   switch (act) {
     case "find": editor.focus(); editor.run("find"); break;
     case "goto": gotoLine(); break;
+    case "symbol": palette.open("@"); break;
+    case "format": formatCurrent(); break;
+    case "history": history.showHistory(); break;
+    case "unsaved": history.showUnsaved(); break;
+    case "lock": toggleLock(); break;
+    case "tools": showView("tools"); break;
+    case "zen": setZen(!document.body.classList.contains("zen")); break;
     case "ask": showView("ai", { focus: true }); break;
     case "save": editor.save(); break;
     case "close-others": editor.closeAll(path); break;
@@ -269,6 +305,34 @@ async function moreMenu() {
     case "settings": showView("settings"); break;
     default: break;
   }
+}
+
+async function formatCurrent() {
+  const path = editor.active();
+  if (!path) return;
+  if (!canFormat(path)) return toast("No hay formateador para este tipo de archivo");
+  const before = editor.textOf(path) ?? "";
+  try {
+    const t0 = performance.now();
+    const after = await format(path, before);
+    if (after === before) return toast("Ya estaba formateado ✓");
+    editor.applyText(path, after);
+    toast(`Formateado en ${Math.round(performance.now() - t0)} ms · deshacer con ↶`);
+  } catch (err) {
+    const msg = String(err.message || err).split("\n")[0];
+    toast(`No se pudo formatear: ${msg}`, { kind: "error", ms: 4000 });
+  }
+}
+
+function toggleLock() {
+  editor.setLocked(!editor.isLocked());
+  toast(editor.isLocked() ? "Modo lectura: desplázate sin teclado" : "Edición activada", { ms: 1400 });
+}
+
+function setZen(on) {
+  document.body.classList.toggle("zen", on);
+  if (isNative) call("app.fullscreen", { on }).catch(() => {});
+  requestAnimationFrame(() => editor.getView()?.requestMeasure());
 }
 
 async function gotoLine() {
@@ -329,6 +393,8 @@ function renderSettings() {
         ${sw("autosave", "Guardado automático", "Guarda al dejar de escribir")}
         ${sw("keybar", "Barra de teclas extra", "Tab, flechas y símbolos sobre el teclado")}
         ${sw("haptics", "Vibración al pulsar teclas")}
+        ${sw("keepAwake", "Mantener la pantalla encendida", "Mientras Aurelius está abierto")}
+        ${sw("formatOnSave", "Formatear al guardar con Ctrl+S", "Con Prettier, en los lenguajes compatibles")}
       </div>
 
       <h3>Asistente de IA</h3>
@@ -411,6 +477,15 @@ function registerCommands() {
   palette.setCommands([
     { label: "Guardar", icon: "save", run: () => editor.save(), when: hasDoc, hint: "Ctrl+S" },
     { label: "Guardar todo", icon: "save", run: () => editor.saveAll().then(() => toast("Todo guardado")) },
+    { label: "Formatear documento", icon: "format", run: formatCurrent, when: () => hasDoc() && canFormat(editor.active()), hint: "Shift+Alt+F" },
+    { label: "Ir a símbolo", icon: "braces", run: () => palette.open("@"), when: hasDoc, hint: "Ctrl+Shift+O" },
+    { label: "Historial local del archivo", icon: "history", run: () => history.showHistory(), when: hasDoc },
+    { label: "Ver cambios sin guardar", icon: "diff", run: () => history.showUnsaved(), when: hasDoc },
+    { label: "Modo lectura (sin teclado)", icon: "lock", run: toggleLock, when: hasDoc },
+    { label: "Pantalla completa", icon: "maximize", run: () => setZen(!document.body.classList.contains("zen")) },
+    { label: "Inicio", icon: "home", run: () => showView("home") },
+    { label: "Herramientas", icon: "wrench", run: () => showView("tools") },
+    ...tools.list().map((t) => ({ label: `Herramienta: ${t.name}`, icon: t.icon, keywords: t.desc, run: () => { showView("tools"); tools.open(t.id); } })),
     { label: "Nuevo archivo", icon: "file-plus", run: () => explorer.newFile(session.project) },
     { label: "Nueva carpeta", icon: "folder-plus", run: () => explorer.newFolder(session.project) },
     { label: "Nuevo proyecto", icon: "plus", run: () => explorer.newProject() },
@@ -480,6 +555,7 @@ async function boot() {
     if (key === "theme" || key === "accent") applyTheme();
     if (key === "autosave") updateChrome();
     if (key === "keybar") updateKeybar();
+    if (key === "keepAwake" && isNative) call("app.keepAwake", { on: settings.keepAwake }).catch(() => {});
   });
 
   editor.init($("#editor-host"));
@@ -488,6 +564,9 @@ async function boot() {
   terminal.init($('.view[data-view="terminal"]'));
   ai.init($('.view[data-view="ai"]'));
   preview.init($('.view[data-view="preview"]'));
+  home.init($('.view[data-view="home"]'));
+  tools.init($('.view[data-view="tools"]'));
+  history.init();
   keybar.init($("#keybar"));
   wireSettings();
   registerCommands();
@@ -499,10 +578,13 @@ async function boot() {
   editor.events.addEventListener("dirty", () => { renderTabs(); explorer.markActive(); });
   editor.events.addEventListener("cursor", updateStatus);
   editor.events.addEventListener("focus", updateKeybar);
+  editor.events.addEventListener("lock", updateChrome);
+  editor.events.addEventListener("save-request", saveWithFormat);
+  document.addEventListener("aurelius:home", (e) => homeAction(e.detail.action, e.detail.value));
 
   explorer.events.addEventListener("open", (e) => openFile(e.detail.path, { focus: e.detail.focus }));
   explorer.events.addEventListener("quick-open", () => palette.open());
-  explorer.events.addEventListener("project", () => { renderEmpty(); terminal.notifyProjectChanged(); });
+  explorer.events.addEventListener("project", () => { renderEmpty(); terminal.notifyProjectChanged(); if (currentView === "home") home.render(); });
   search.events.addEventListener("open", (e) => openFile(e.detail.path, { line: e.detail.line, col: e.detail.col, select: e.detail.select }));
   document.addEventListener("aurelius:open", (e) => openFile(e.detail.path));
   document.addEventListener("aurelius:goto", (e) => { showView("editor"); editor.goTo(e.detail.line); editor.focus(); });
@@ -519,14 +601,14 @@ async function boot() {
     if (act === "drawer") toggleDrawer();
     else if (act === "palette") palette.open();
     else if (act === "run") runCurrent();
-    else if (act === "save") editor.save();
+    else if (act === "save") saveWithFormat();
+    else if (act === "lock") toggleLock();
     else if (act === "more") moreMenu();
   });
   $(".bottomnav").addEventListener("click", (e) => {
     const nav = e.target.closest("[data-nav]")?.dataset.nav;
     if (!nav) return;
-    if (nav === "files") toggleDrawer();
-    else showView(nav, { focus: nav === "search" });
+    showView(nav, { focus: nav === "search" });
   });
   $("#scrim").addEventListener("click", closeDrawer);
   $("#editor-empty").addEventListener("click", (e) => {
@@ -548,6 +630,9 @@ async function boot() {
     else if (mod && e.key.toLowerCase() === "b") { e.preventDefault(); toggleDrawer(); }
     else if (mod && e.key.toLowerCase() === "w") { e.preventDefault(); if (editor.active()) closeTab(editor.active()); }
     else if (mod && e.key.toLowerCase() === "g") { e.preventDefault(); gotoLine(); }
+    else if (mod && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); palette.open("@"); }
+    else if (e.altKey && e.shiftKey && e.key.toLowerCase() === "f") { e.preventDefault(); formatCurrent(); }
+    else if (mod && e.key.toLowerCase() === "s" && !e.defaultPrevented) { e.preventDefault(); saveWithFormat(); }
     else if (e.key === "F5") { e.preventDefault(); runCurrent(); }
     else if (e.key === "Escape" && !e.defaultPrevented && back()) e.preventDefault();
   });
@@ -569,10 +654,43 @@ async function boot() {
   if (created) await openFile(joinPath(WELCOME_PROJECT, "README.md"));
   renderTabs();
   renderEmpty();
-  showView(["editor", "search", "terminal", "ai"].includes(session.view) ? session.view : "editor");
+  const startView = ["editor", "search", "terminal", "ai", "home", "tools"].includes(session.view) ? session.view : "home";
+  showView(startView === "editor" && !editor.active() ? "home" : startView);
+  if (settings.keepAwake && isNative) call("app.keepAwake", { on: true }).catch(() => {});
+  editor.preloadLanguages(["JavaScript", "HTML", "CSS", "Markdown", "JSON", "Python", "TypeScript"]);
 
   $("#boot")?.classList.add("gone");
   setTimeout(() => $("#boot")?.remove(), 400);
+}
+
+async function saveWithFormat() {
+  const path = editor.active();
+  if (!path) return;
+  if (settings.formatOnSave && canFormat(path)) {
+    try {
+      const before = editor.textOf(path) ?? "";
+      const after = await format(path, before);
+      if (after !== before) editor.applyText(path, after);
+    } catch { /* se guarda igualmente sin formatear */ }
+  }
+  editor.save(path);
+}
+
+async function homeAction(action, value) {
+  switch (action) {
+    case "open": return palette.open();
+    case "new-file": return explorer.newFile(session.project);
+    case "files": return openDrawer();
+    case "tools": return showView("tools");
+    case "tool": showView("tools"); return tools.open(value);
+    case "recent": return openFile(value);
+    case "project": await explorer.setProject(value); return home.render();
+    case "new-project": await explorer.newProject(); return home.render();
+    case "import-folder": await explorer.importFolder(); return home.render();
+    case "import-zip": await explorer.importZip(); return home.render();
+    case "ai": return showView("ai", { focus: true });
+    default: return null;
+  }
 }
 
 function setupDrawerSwipe() {

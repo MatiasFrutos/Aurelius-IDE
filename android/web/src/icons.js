@@ -7,7 +7,9 @@ import {
   Keyboard, KeyboardOff, Command, Package, Link, CornerDownLeft, IndentIncrease, IndentDecrease, WrapText,
   Hash, TextCursorInput, ListTree, FolderSync, CircleStop, Bot, CodeXml, Terminal, FileJson, Image, Braces,
   Info, Palette, Type, Moon, Sun, Zap, Layers, ClipboardPaste, TextSelect, WandSparkles, Bug, FlaskConical,
-  BookOpen, ScanSearch, ExternalLink, ChevronsUpDown, Maximize2, Minimize2, ListOrdered, MessageSquareQuote
+  BookOpen, ScanSearch, ExternalLink, ChevronsUpDown, Maximize2, Minimize2, ListOrdered, MessageSquareQuote,
+  Lock, LockOpen, House, Wrench, LayoutGrid, Rocket, Clock, FileDiff, AlignLeft, Server, Globe, Atom, NotebookPen,
+  Smartphone, Pin, Star
 } from "lucide";
 
 const ICONS = {
@@ -24,7 +26,10 @@ const ICONS = {
   shell: Terminal, json: FileJson, image: Image, braces: Braces, info: Info, palette: Palette, type: Type,
   moon: Moon, sun: Sun, zap: Zap, layers: Layers, paste: ClipboardPaste, select: TextSelect, wand: WandSparkles,
   bug: Bug, flask: FlaskConical, book: BookOpen, scan: ScanSearch, external: ExternalLink, updown: ChevronsUpDown,
-  maximize: Maximize2, minimize: Minimize2, list: ListOrdered, quote: MessageSquareQuote
+  maximize: Maximize2, minimize: Minimize2, list: ListOrdered, quote: MessageSquareQuote,
+  lock: Lock, unlock: LockOpen, home: House, wrench: Wrench, grid: LayoutGrid, rocket: Rocket, clock: Clock,
+  diff: FileDiff, format: AlignLeft, server: Server, globe: Globe, atom: Atom, notebook: NotebookPen,
+  phone: Smartphone, pin: Pin, star: Star
 };
 
 const cache = new Map();

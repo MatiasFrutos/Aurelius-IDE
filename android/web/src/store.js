@@ -16,7 +16,9 @@ export const DEFAULT_SETTINGS = {
   keybar: true,
   haptics: true,
   autocomplete: true,
-  bracketClose: true
+  bracketClose: true,
+  keepAwake: false,
+  formatOnSave: false
 };
 
 function load(key, fallback) {
