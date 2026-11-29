@@ -2,6 +2,46 @@
 
 Historial de cambios de Aurelius IDE (movido desde el README).
 
+## Android 1.3 — 12 idiomas y copia de seguridad de la configuración
+
+- **12 idiomas**: español, inglés, portugués (Brasil), francés, alemán, italiano, polaco, turco, ruso, chino simplificado, japonés y coreano. Detección del idioma del sistema y selector en *Ajustes → Idioma*. Traducción al vuelo de toda la interfaz sin tocar el contenido del usuario; frases internas del editor, fechas, cron y prompts de la IA localizados.
+- **Exportar e importar la configuración** (*Ajustes → Copia de seguridad*): ajustes, idioma, IA, Git, conversaciones e historiales en un `.json`, por archivo, compartir o portapapeles. Claves y tokens solo si se marcan; al importar se conservan las claves locales.
+- Herramientas de traducción (`i18n-extract`, `i18n-check`, recorrido de cobertura) y CI que falla si quedan textos sin traducir.
+- Plurales sin sufijos españoles sueltos; nombres de proyectos, ramas y conversaciones nunca se traducen.
+
+## Android 1.2 — Git, 24 herramientas, pruebas y Google Play
+
+- **Git integrado** (isomorphic-git sobre el puente nativo): clonar por HTTPS, cambios con diferencias respecto al último commit, commit, push, pull, ramas, historial y mensaje de commit con IA.
+- **8 herramientas nuevas** (24 en total): cliente HTTP, CSV y tablas Markdown, YAML ⇄ JSON, SQL, cron, QR, gradientes CSS y unidades CSS.
+- **Emmet** en HTML/CSS/JSX/Vue y **formateo de SQL**. La tecla ⇥ de la barra actúa como el Tab físico.
+- El código que insertan la IA y las herramientas **respeta la sangría**; textos internos del editor en español.
+- **Reportar respuestas de la IA** (requisito de Google Play para IA generativa).
+- **Pruebas**: 12 pruebas de la parte nativa en la JVM (archivos, zip-slip, rutas, token, terminal, HTTP binario) y 20 comprobaciones E2E (editor, Prettier, Emmet, IA, herramientas, búsqueda y Git contra un servidor real). Ambas en el CI.
+- **Fluidez**: barra de estado por fotograma, menos trabajo por tecla, Git y su polyfill cargados solo al usarlos.
+- **Google Play**: carpeta `android/playstore/` con ícono, gráfico destacado, 8 capturas de móvil, capturas de tablet, ficha completa y política de privacidad; opción `--aab` para el App Bundle.
+
+## Android 1.1 — más herramientas, más fluida, más premium
+
+- **Inicio**: nuevo panel con el proyecto activo (archivos, tamaño, última modificación), acciones rápidas, recientes, proyectos, herramientas e IA.
+- **Herramientas**: 16 utilidades sin conexión (JSON → TypeScript, Base64, URL, hash, JWT, regex, colores, timestamps, UUID, contraseñas, lorem, comparar textos…).
+- **Formatear con Prettier** (sin conexión, carga bajo demanda) y formatear al guardar.
+- **Visor de diferencias**: la IA ya no reemplaza a ciegas; también para cambios sin guardar e historial.
+- **Historial local** de versiones por archivo con restaurar.
+- **Ir a símbolo** (`@`), **modo lectura** sin teclado, **pantalla completa** inmersiva, mantener pantalla encendida, visor de imágenes.
+- **Plantillas** de proyecto (Web, Tailwind, React sin build, Express, Python, Notas).
+- **Fluidez**: el puente nativo está listo desde el primer milisegundo (token en `index.html`), precarga de lenguajes en segundo plano, terminal con salida incremental y colores ANSI, WebView con prerasterizado y prioridad alta, diferencias y Prettier fuera del paquete inicial.
+- **Diseño**: transiciones con muelle, respuesta táctil uniforme, nueva navegación (Inicio · Editor · Buscar · Terminal · IA) y tablet a pantalla completa en Inicio/Herramientas/Ajustes.
+
+## Android 1.0 — nueva app móvil
+
+Nueva carpeta [`android/`](android/README.md) con la app para Android (APK de ~1 MB, Android 7.0+):
+editor CodeMirror 6 con pestañas y autoguardado, barra de teclas extra y pellizco para el zoom,
+explorador con proyectos (importar carpeta del dispositivo y devolver los cambios, `.zip`, «Abrir con»),
+vista previa en vivo de HTML/Markdown/JavaScript, búsqueda y reemplazo en el proyecto, terminal `sh`,
+asistente de IA en streaming (Claude, OpenAI, Gemini, OpenRouter, Ollama), paleta de comandos,
+temas y diseño adaptado a tablet. Se compila con `npm run android:apk` (sin SDK manager) o con Gradle,
+y el CI genera el APK como artefacto.
+
 ## v2.0 — rediseño visual y nuevas funciones
 
 **Diseño:** nueva paleta *Obsidian* (plana, sin glow), tokens de acento configurables (`--au-accent-rgb`), superficies *Midnight* (AMOLED) y *Graphite*, animaciones cortas (≤ 200 ms) desactivables, nuevo icono y logo vectorial.

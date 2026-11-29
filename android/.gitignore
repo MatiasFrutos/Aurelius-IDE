@@ -1,0 +1,13 @@
+# Salidas de compilación
+build/
+.gradle/
+local.properties
+app/build/
+# La interfaz se genera con Vite al compilar
+app/src/main/assets/www/
+# Claves de firma: nunca al repositorio
+keystore/
+*.jks
+*.keystore
+*.idsig
+tests/jvm/target/

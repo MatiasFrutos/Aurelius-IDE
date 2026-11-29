@@ -1,0 +1,258 @@
+#!/usr/bin/env node
+// Prueba E2E de la interfaz (navegador con el puente simulado): editor, formateo, IA en streaming,
+// diferencias, herramientas, Emmet, búsqueda y Git contra un servidor real (git http-backend).
+// Requisitos: interfaz compilada (npm run android:web), Playwright con Chromium y git.
+// Uso: node android/tests/e2e/smoke.cjs
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const http = require("http");
+const { spawn, execSync } = require("child_process");
+const { chromium } = require("playwright");
+
+const WWW = path.resolve(__dirname, "../../app/src/main/assets/www");
+const P_UI = 1451, P_AI = 1452, P_GIT = 1453;
+const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2" };
+const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", "access-control-expose-headers": "*" };
+
+let failures = 0;
+const ok = (cond, label, extra = "") => {
+  console.log(`${cond ? "✓" : "✗"} ${label}${cond ? "" : `  ${extra}`}`);
+  if (!cond) failures++;
+};
+
+const ui = http.createServer((req, res) => {
+  let p = decodeURIComponent(req.url.split("?")[0]);
+  if (p === "/") p = "/index.html";
+  const f = path.join(WWW, path.normalize(p));
+  if (!f.startsWith(WWW) || !fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { "content-type": MIME[path.extname(f)] || "application/octet-stream" });
+  fs.createReadStream(f).pipe(res);
+});
+
+const ANSWER = "Claro:\n\n```js\nif (!data) {\n  return null;\n}\nreturn data.value;\n```\n";
+const ai = http.createServer((req, res) => {
+  if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
+  let body = "";
+  req.on("data", (d) => { body += d; });
+  req.on("end", async () => {
+    const anthropic = req.url.includes("/v1/messages");
+    res.writeHead(200, { ...cors, "content-type": "text/event-stream" });
+    for (const part of ANSWER.match(/[\s\S]{1,7}/g)) {
+      res.write(anthropic
+        ? `event: content_block_delta\ndata: ${JSON.stringify({ type: "content_block_delta", delta: { type: "text_delta", text: part } })}\n\n`
+        : `data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`);
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    res.end(anthropic ? 'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}\n\n' : "data: [DONE]\n\n");
+  });
+});
+
+const gitRoot = fs.mkdtempSync(path.join(os.tmpdir(), "aurelius-e2e-"));
+const git = http.createServer((req, res) => {
+  if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
+  const [p, qs = ""] = req.url.split("?");
+  const cgi = spawn("git", ["http-backend"], { env: { ...process.env, GIT_PROJECT_ROOT: gitRoot, GIT_HTTP_EXPORT_ALL: "1", PATH_INFO: p, REQUEST_METHOD: req.method, QUERY_STRING: qs, CONTENT_TYPE: req.headers["content-type"] || "", REMOTE_USER: "e2e" } });
+  req.pipe(cgi.stdin);
+  let head = Buffer.alloc(0), done = false;
+  cgi.stdout.on("data", (chunk) => {
+    if (done) return res.write(chunk);
+    head = Buffer.concat([head, chunk]);
+    const i = head.indexOf("\r\n\r\n");
+    if (i < 0) return;
+    const hdrs = { ...cors };
+    let status = 200;
+    for (const l of head.slice(0, i).toString().split("\r\n")) {
+      const k = l.slice(0, l.indexOf(":")).trim(), v = l.slice(l.indexOf(":") + 1).trim();
+      if (k.toLowerCase() === "status") status = parseInt(v, 10); else hdrs[k] = v;
+    }
+    res.writeHead(status, hdrs);
+    done = true;
+    res.write(head.slice(i + 4));
+  });
+  cgi.on("close", () => res.end());
+});
+
+const env = { ...process.env, GIT_AUTHOR_NAME: "Srv", GIT_AUTHOR_EMAIL: "s@s", GIT_COMMITTER_NAME: "Srv", GIT_COMMITTER_EMAIL: "s@s" };
+const sh = (c, cwd = gitRoot) => execSync(c, { cwd, env, stdio: "pipe", encoding: "utf8" });
+
+function prepareRepo() {
+  sh("git init -q --bare -b main demo.git && git -C demo.git config http.receivepack true");
+  sh("git clone -q demo.git w 2>/dev/null; true");
+  const w = path.join(gitRoot, "w");
+  fs.writeFileSync(path.join(w, "README.md"), "# Demo\n");
+  fs.mkdirSync(path.join(w, "src"));
+  fs.writeFileSync(path.join(w, "src/app.js"), "export const x = 1;\n");
+  fs.writeFileSync(path.join(w, "logo.bin"), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 255]));
+  sh("git add -A && git commit -qm 'feat: inicio' && git push -q origin main", w);
+}
+
+const listen = (srv, port) => new Promise((r) => srv.listen(port, "127.0.0.1", r));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+(async () => {
+  if (!fs.existsSync(path.join(WWW, "index.html"))) throw new Error("Compila antes la interfaz: npm run android:web");
+  prepareRepo();
+  await Promise.all([listen(ui, P_UI), listen(ai, P_AI), listen(git, P_GIT)]);
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, acceptDownloads: true });
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  await p.addInitScript((port) => {
+    if (localStorage.getItem("e2e")) return;
+    localStorage.setItem("e2e", "1");
+    localStorage.setItem("aurelius.mobile.lang", "es");
+    localStorage.setItem("aurelius.mobile.ai.v1", JSON.stringify({ provider: "anthropic", providers: { anthropic: { apiKey: "k", baseUrl: `http://127.0.0.1:${port}` } } }));
+    localStorage.setItem("aurelius.mobile.git.v1", JSON.stringify({ name: "E2E", email: "e2e@test" }));
+  }, P_AI);
+  const text = () => p.evaluate(() => document.querySelector(".cm-content").innerText);
+  const openFile = async (name) => { await p.click('[data-act="palette"]'); await p.keyboard.type(name); await sleep(300); await p.keyboard.press("Enter"); await sleep(500); };
+  const toastHas = (t, timeout = 20000) => p.waitForFunction((x) => (document.querySelector(".toasts")?.innerText || "").includes(x), t, { timeout });
+
+  try {
+    await p.goto(`http://127.0.0.1:${P_UI}/`);
+    await p.waitForFunction(() => performance.getEntriesByName("aurelius-ready").length);
+    ok(await p.isVisible(".cm-content"), "arranca y abre el README de bienvenida");
+
+    // Editor + formateo
+    await p.evaluate(() => {
+      const f = JSON.parse(localStorage.getItem("aurelius.mobile.mockfs"));
+      f["Bienvenida/feo.js"] = "const  a={b:1};function f( x ){return x*2}";
+      f["Bienvenida/q.sql"] = "select a,b from t where x=1";
+      f["Bienvenida/e.html"] = "";
+      localStorage.setItem("aurelius.mobile.mockfs", JSON.stringify(f));
+    });
+    await p.reload();
+    await p.waitForFunction(() => performance.getEntriesByName("aurelius-ready").length);
+    await openFile("feo.js");
+    await p.click('[data-act="more"]'); await p.click('.sheet-item:has-text("Formatear documento")');
+    await p.waitForFunction(() => document.querySelector(".cm-content").innerText.includes("return x * 2;"), null, { timeout: 15000 }).catch(() => {});
+    ok((await text()).includes("function f(x) {\n  return x * 2;\n}"), "Prettier formatea JavaScript", await text());
+    await openFile("q.sql");
+    await p.click('[data-act="more"]'); await p.click('.sheet-item:has-text("Formatear documento")');
+    await sleep(1500);
+    ok((await text()).startsWith("SELECT\n  a,\n  b\nFROM"), "formatea SQL", await text());
+
+    // Emmet con la tecla Tab de la barra
+    await openFile("e.html");
+    await p.click(".cm-content"); await p.keyboard.type("ul>li*2");
+    await p.evaluate(() => document.body.classList.add("kb-open", "show-keybar"));
+    await p.click(".kb-key >> nth=0"); await sleep(300);
+    ok((await text()).includes("<ul>\n  <li></li>\n  <li></li>\n</ul>"), "Emmet expande con ⇥", await text());
+    await p.evaluate(() => document.body.classList.remove("kb-open", "show-keybar"));
+
+    // IA (Anthropic, streaming) + aplicar respetando la sangría
+    await openFile("app.js");
+    await p.click('[data-act="palette"]'); await p.keyboard.type(":6"); await p.keyboard.press("Enter"); await sleep(200);
+    await p.keyboard.press("End"); await p.keyboard.press("Shift+Home");
+    await p.click('[data-nav="ai"]');
+    await p.fill(".ai-input", "mejora esto"); await p.click(".ai-send");
+    await p.waitForSelector('[data-msg-act="report"]', { timeout: 15000 });
+    ok((await p.textContent(".ai-msgs")).includes("return data.value;"), "IA responde en streaming (Anthropic)");
+    await p.click('[data-code-act="replace"] >> nth=-1'); await sleep(300);
+    const lines = (await text()).split("\n");
+    const at = lines.findIndex((l) => l.includes("if (!data)"));
+    ok(at >= 0 && lines[at + 1].startsWith(lines[at].match(/^\s*/)[0] + "  return null"), "el código de la IA respeta la sangría", JSON.stringify(lines.slice(at, at + 3)));
+    await p.click('[data-nav="ai"]');
+    await p.click('[data-msg-act="report"] >> nth=-1').catch(() => {});
+    await p.click('.sheet-item:has-text("Información falsa")').catch(() => {});
+    ok(await p.isVisible(".msg-note.reported"), "reportar oculta la respuesta de la IA");
+
+    // Herramientas
+    const tool = async (id) => { await p.click('[data-nav="home"]'); await p.click('[data-home="tools"]'); await p.click(`[data-tool="${id}"]`); };
+    await tool("hash"); await p.fill(".tool-text", "abc"); await p.click('[data-run="0"]'); await sleep(200);
+    ok((await p.textContent(".tool-result")) === "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256");
+    await p.click('[data-run="3"]'); await sleep(100);
+    ok((await p.textContent(".tool-result")) === "900150983cd24fb0d6963f7d28e17f72", "MD5");
+    await tool("csv"); await p.fill(".tool-text", 'a;b\n"x;y";2'); await p.click('[data-run="0"]'); await sleep(100);
+    ok((await p.textContent(".tool-result")).replace(/\s/g, "") === '[{"a":"x;y","b":2}]', "CSV → JSON");
+    await tool("yaml"); await p.fill(".tool-text", "a:\n  - 1\n  - dos"); await p.click('[data-run="0"]'); await sleep(800);
+    ok((await p.textContent(".tool-result")).replace(/\s/g, "") === '{"a":[1,"dos"]}', "YAML → JSON");
+    await tool("cron"); await p.fill(".cron-in", "0 9 * * 1-5"); await sleep(100);
+    ok((await p.textContent(".cron-desc")).startsWith("A las 09:00, los lunes"), "cron explicado");
+    await tool("jwt"); await p.fill(".tool-text", "eyJhbGciOiJIUzI1NiJ9.eyJuYW1lIjoiQW5hIn0.x"); await p.click('[data-run="0"]');
+    ok((await p.textContent(".tool-result")).includes('"name": "Ana"'), "JWT");
+
+    // Búsqueda en el proyecto
+    await p.click('[data-nav="search"]'); await p.fill(".search-input", "clicks"); await sleep(800);
+    ok((await p.textContent(".search-status")).includes("coincidencias"), "búsqueda en el proyecto");
+
+    // Git: clonar, cambiar, commit, push y pull
+    await p.click('[data-nav="home"]'); await p.click('[data-home="clone"]');
+    await p.fill('.dialog input[name="url"]', `http://127.0.0.1:${P_GIT}/demo.git`); await p.click(".dialog button[type=submit]");
+    await toastHas("Clonado");
+    ok(true, "git clone");
+    await p.evaluate(() => {
+      const f = JSON.parse(localStorage.getItem("aurelius.mobile.mockfs"));
+      f["demo/README.md"] += "Línea desde el móvil\n";
+      f["demo/src/nuevo.js"] = "export const y = 2;\n";
+      localStorage.setItem("aurelius.mobile.mockfs", JSON.stringify(f));
+    });
+    await p.reload(); await p.waitForFunction(() => performance.getEntriesByName("aurelius-ready").length);
+    await p.click('[data-nav="home"]'); await p.click('[data-home="git"]');
+    await p.waitForSelector(".git-file", { timeout: 20000 });
+    ok((await p.$$(".git-file")).length === 2, "git status detecta 2 cambios");
+    await p.fill(".git-msg", "feat: desde e2e"); await p.click('[data-git="commit"]');
+    await p.waitForSelector(".git-clean", { timeout: 20000 });
+    await p.click('[data-git="push"]'); await toastHas("Push completado");
+    ok(sh("git -C demo.git log -1 --format=%s%n%an").trim() === "feat: desde e2e\nE2E", "push llega al servidor con el autor correcto");
+    ok(sh("git -C demo.git cat-file -p main:logo.bin | od -An -tx1").trim() === "89 50 4e 47 00 01 02 ff", "los archivos binarios se conservan");
+    sh("rm -rf w2 && git clone -q demo.git w2 && cd w2 && echo remoto > R.md && git add -A && git commit -qm 'chore: remoto' && git push -q origin main");
+    await p.click('[data-git="pull"]'); await toastHas("Pull completado");
+    ok(await p.evaluate(() => JSON.parse(localStorage.getItem("aurelius.mobile.mockfs"))["demo/R.md"] === "remoto\n"), "git pull trae los cambios remotos");
+
+    // Exportar configuración (sin claves por defecto) e importarla en otro "dispositivo"
+    await p.evaluate(() => {
+      const ai = JSON.parse(localStorage.getItem("aurelius.mobile.ai.v1"));
+      ai.providers.anthropic.model = "claude-opus-5-5";
+      localStorage.setItem("aurelius.mobile.ai.v1", JSON.stringify(ai));
+      localStorage.setItem("aurelius.mobile.settings.v1", JSON.stringify({ ...JSON.parse(localStorage.getItem("aurelius.mobile.settings.v1") || "{}"), theme: "amoled", fontSize: 17 }));
+    });
+    await p.reload(); await p.waitForFunction(() => performance.getEntriesByName("aurelius-ready").length);
+    await p.click('[data-act="more"]'); await p.click('.sheet-item:has-text("Ajustes")');
+    await p.click('[data-set-act="export"]'); await p.click(".dialog button[type=submit]");
+    const [dl] = await Promise.all([p.waitForEvent("download"), p.click('.sheet-item:has-text("Guardar como archivo")')]);
+    const exportFile = path.join(gitRoot, "config.json");
+    await dl.saveAs(exportFile);
+    const exported = JSON.parse(fs.readFileSync(exportFile, "utf8"));
+    ok(exported.format === "aurelius-ide/config" && exported.data["aurelius.mobile.settings.v1"].theme === "amoled", "exportar configuración");
+    ok(!JSON.stringify(exported).includes('"apiKey"'), "la exportación no incluye claves de API por defecto");
+    const ctx2 = await browser.newContext({ viewport: { width: 412, height: 860 } });
+    const p2 = await ctx2.newPage();
+    p2.on("pageerror", (e) => errors.push(`p2: ${e.message}`));
+    await p2.addInitScript(() => { if (!localStorage.getItem("e2e2")) { localStorage.setItem("e2e2", "1"); localStorage.setItem("aurelius.mobile.lang", "es"); localStorage.setItem("aurelius.mobile.ai.v1", JSON.stringify({ provider: "anthropic", providers: { anthropic: { apiKey: "clave-local" } } })); } });
+    await p2.goto(`http://127.0.0.1:${P_UI}/`); await p2.waitForFunction(() => performance.getEntriesByName("aurelius-ready").length);
+    await p2.click('[data-act="more"]'); await p2.click('.sheet-item:has-text("Ajustes")');
+    await p2.click('[data-set-act="import"]');
+    const [chooser] = await Promise.all([p2.waitForEvent("filechooser"), p2.click('.sheet-item:has-text("Desde un archivo")')]);
+    await chooser.setFiles(exportFile);
+    await p2.click(".dialog button[type=submit]");
+    await p2.waitForTimeout(1500);
+    await p2.waitForFunction(() => performance.getEntriesByName("aurelius-ready").length);
+    const imported = await p2.evaluate(() => ({ theme: document.documentElement.dataset.theme, ai: JSON.parse(localStorage.getItem("aurelius.mobile.ai.v1")) }));
+    ok(imported.theme === "amoled" && imported.ai.providers.anthropic.model === "claude-opus-5-5", "importar configuración en otro dispositivo");
+    ok(imported.ai.providers.anthropic.apiKey === "clave-local", "importar conserva la clave local");
+    await ctx2.close();
+
+    // Cambiar de idioma
+    await p.click('[data-set-act="lang"]'); await p.click('.sheet-item:has-text("English")');
+    await p.waitForTimeout(800);
+    await p.waitForFunction(() => performance.getEntriesByName("aurelius-ready").length);
+    await p.click('[data-nav="home"]'); await sleep(300);
+    ok(await p.evaluate(() => document.documentElement.lang === "en" && document.querySelector('[data-nav="home"] span').textContent === "Home"), "cambiar el idioma a inglés");
+    await p.click('[data-act="more"]'); await p.click('.sheet-item:has-text("Settings")');
+    await p.click('[data-set-act="lang"]'); await p.click('.sheet-item:has-text("日本語")');
+    await p.waitForTimeout(800);
+    await p.waitForFunction(() => performance.getEntriesByName("aurelius-ready").length);
+    ok(await p.evaluate(() => document.documentElement.lang === "ja"), "cambiar el idioma a japonés");
+
+    ok(errors.length === 0, "sin errores de JavaScript", errors.join(" | "));
+  } finally {
+    await browser.close();
+    ui.close(); ai.close(); git.close();
+    fs.rmSync(gitRoot, { recursive: true, force: true });
+  }
+  console.log(failures ? `\n${failures} comprobación(es) fallida(s)` : "\nTodo correcto");
+  process.exit(failures ? 1 : 0);
+})().catch((err) => { console.error(err); process.exit(1); });

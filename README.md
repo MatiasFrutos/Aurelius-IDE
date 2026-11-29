@@ -8,7 +8,7 @@
 Editor, terminal real, Git, IA con skills y más de 30 herramientas de desarrollo — en una sola ventana, sin Electron.
 
 ![Estado](https://img.shields.io/badge/estado-experimental%20funcional-16a34a?style=flat-square)
-![Plataforma](https://img.shields.io/badge/plataforma-Linux-111827?style=flat-square&logo=linux&logoColor=white)
+![Plataforma](https://img.shields.io/badge/plataforma-Linux%20%C2%B7%20Android-111827?style=flat-square&logo=linux&logoColor=white)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24c8db?style=flat-square&logo=tauri&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-backend-b7410e?style=flat-square&logo=rust&logoColor=white)
 ![CodeMirror](https://img.shields.io/badge/CodeMirror-6-22c55e?style=flat-square)
@@ -160,6 +160,16 @@ sudo dpkg -i src-tauri/target/release/bundle/deb/*.deb && sudo apt install -f
 ```bash
 ./packaging/arch/build-pkg.sh --install   # compila, empaqueta e instala
 ./packaging/arch/build-pkg.sh             # solo crea release/aurelius-ide-<versión>-1-x86_64.pkg.tar.zst
+```
+
+### Android
+
+La app para Android vive en [`android/`](android/README.md): editor CodeMirror 6 con barra de teclas extra,
+proyectos, vista previa en vivo, búsqueda, terminal e IA, en un APK de ~1,7 MB (Android 7.0+).
+
+```bash
+sudo apt-get install aapt zipalign apksigner dalvik-exchange   # Debian/Ubuntu
+npm run android:apk        # → android/build/outputs/aurelius-ide-<versión>.apk
 ```
 
 ---
