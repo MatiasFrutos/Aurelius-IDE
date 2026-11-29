@@ -69,7 +69,12 @@ final class NativeBridge {
 
     private final Activity activity;
     private final WebView web;
-    private final Handler ui = new Handler(Looper.getMainLooper());
+    private Handler uiHandler;
+
+    private synchronized Handler ui() {
+        if (uiHandler == null) uiHandler = new Handler(Looper.getMainLooper());
+        return uiHandler;
+    }
     private final ExecutorService io = Executors.newFixedThreadPool(3);
     private final ExecutorService streams = Executors.newCachedThreadPool();
     private final File workspace;
@@ -91,12 +96,22 @@ final class NativeBridge {
     }
 
     NativeBridge(Activity activity, WebView web) {
+        this(activity, web, new File(activity.getFilesDir(), "workspace"),
+                activity.getSharedPreferences("aurelius", Context.MODE_PRIVATE));
+    }
+
+    /** Constructor de pruebas: solo archivos, búsqueda, zip, terminal y HTTP (sin Activity ni WebView). */
+    NativeBridge(File workspaceDir) {
+        this(null, null, workspaceDir, null);
+    }
+
+    private NativeBridge(Activity activity, WebView web, File workspaceDir, SharedPreferences prefs) {
         this.activity = activity;
         this.web = web;
-        this.workspace = new File(activity.getFilesDir(), "workspace");
+        this.workspace = workspaceDir;
         //noinspection ResultOfMethodCallIgnored
         workspace.mkdirs();
-        this.prefs = activity.getSharedPreferences("aurelius", Context.MODE_PRIVATE);
+        this.prefs = prefs;
         byte[] b = new byte[24];
         new SecureRandom().nextBytes(b);
         StringBuilder sb = new StringBuilder();
@@ -158,7 +173,7 @@ final class NativeBridge {
 
     private static final Object DEFERRED = new Object();
 
-    private Object dispatch(String id, String method, JSONObject a) throws Exception {
+    Object dispatch(String id, String method, JSONObject a) throws Exception {
         switch (method) {
             case "fs.list": return list(a.optString("path"));
             case "fs.tree": return tree(a.optString("path"), a.optInt("limit", 20000));
@@ -179,6 +194,9 @@ final class NativeBridge {
             case "app.keepAwake": ((MainActivity) activity).setKeepAwake(a.optBoolean("on")); return true;
             case "app.fullscreen": ((MainActivity) activity).setFullscreen(a.optBoolean("on")); return true;
             case "fs.du": return du(a.optString("path"));
+            case "fs.readB64": return readB64(a.optString("path"));
+            case "fs.writeB64": writeB64(a.optString("path"), a.optString("b64")); return true;
+            case "fs.readMany": return readMany(a.optJSONArray("paths"));
             case "app.exit": activity.runOnUiThread(new Runnable() { public void run() { activity.finishAndRemoveTask(); } }); return true;
             case "shell.open": return shellOpen(a);
             case "shell.write": shellWrite(a); return true;
@@ -216,8 +234,24 @@ final class NativeBridge {
         js("window.__aurNative&&__aurNative.event(" + JSONObject.quote(type) + "," + JSONObject.quote(json) + ")");
     }
 
+    /** Destino de los mensajes hacia JS (en las pruebas se sustituye para capturarlos). */
+    interface Sink {
+        void send(String code);
+    }
+
+    private volatile Sink sink;
+
+    void setSink(Sink s) {
+        sink = s;
+    }
+
     private void js(final String code) {
-        ui.post(new Runnable() {
+        Sink s = sink;
+        if (s != null) {
+            s.send(code);
+            return;
+        }
+        ui().post(new Runnable() {
             @Override
             public void run() {
                 web.evaluateJavascript(code, null);
@@ -294,6 +328,42 @@ final class NativeBridge {
                 out.put(relative(f));
             }
         }
+    }
+
+    /** Lectura binaria (Git, imágenes): contenido en base64. */
+    private JSONObject readB64(String rel) throws Exception {
+        File f = resolve(rel);
+        if (!f.isFile()) throw new IOException("ENOENT: " + rel);
+        JSONObject o = new JSONObject();
+        o.put("b64", android.util.Base64.encodeToString(readAll(new FileInputStream(f)), android.util.Base64.NO_WRAP));
+        o.put("size", f.length());
+        o.put("mtime", f.lastModified());
+        return o;
+    }
+
+    private void writeB64(String rel, String b64) throws Exception {
+        File f = resolve(rel);
+        mkdirs(f.getParentFile());
+        byte[] data = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+        try (OutputStream out = new FileOutputStream(f)) {
+            out.write(data);
+        }
+    }
+
+    /** Varias lecturas de texto en una sola llamada (menos viajes por el puente). */
+    private JSONObject readMany(JSONArray paths) throws Exception {
+        JSONObject o = new JSONObject();
+        if (paths == null) return o;
+        for (int i = 0; i < paths.length(); i++) {
+            String p = paths.optString(i);
+            try {
+                JSONObject r = read(p);
+                o.put(p, r.has("text") ? r.get("text") : JSONObject.NULL);
+            } catch (Exception e) {
+                o.put(p, JSONObject.NULL);
+            }
+        }
+        return o;
     }
 
     /** Archivos, carpetas y bytes de una carpeta (para el panel de inicio). */
@@ -474,7 +544,7 @@ final class NativeBridge {
     /* ------------------------------------------------------------------ */
 
     private void setClipboard(final String text) {
-        ui.post(new Runnable() {
+        ui().post(new Runnable() {
             @Override
             public void run() {
                 ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
@@ -487,7 +557,7 @@ final class NativeBridge {
         final String[] out = {""};
         final Object lock = new Object();
         synchronized (lock) {
-            ui.post(new Runnable() {
+            ui().post(new Runnable() {
                 @Override
                 public void run() {
                     try {
@@ -510,7 +580,7 @@ final class NativeBridge {
     }
 
     private void haptic() {
-        ui.post(new Runnable() {
+        ui().post(new Runnable() {
             @Override
             public void run() {
                 web.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
@@ -523,7 +593,7 @@ final class NativeBridge {
         send.setType("text/plain");
         send.putExtra(Intent.EXTRA_SUBJECT, a.optString("title"));
         send.putExtra(Intent.EXTRA_TEXT, a.optString("text"));
-        ui.post(new Runnable() {
+        ui().post(new Runnable() {
             @Override
             public void run() {
                 activity.startActivity(Intent.createChooser(send, "Compartir"));
@@ -643,7 +713,7 @@ final class NativeBridge {
         synchronized (pending) {
             pending.put(req, new Pending(callId, a));
         }
-        ui.post(new Runnable() {
+        ui().post(new Runnable() {
             @Override
             public void run() {
                 try {
@@ -807,7 +877,7 @@ final class NativeBridge {
         }
     }
 
-    private void unzip(InputStream in, File dest) throws IOException {
+    void unzip(InputStream in, File dest) throws IOException {
         String root = dest.getCanonicalPath();
         try (ZipInputStream zin = new ZipInputStream(in)) {
             ZipEntry e;
@@ -828,7 +898,7 @@ final class NativeBridge {
     }
 
     /** Si el zip tenía una única carpeta raíz, la sube un nivel. */
-    private static void flattenSingleRoot(File dest) throws IOException {
+    static void flattenSingleRoot(File dest) throws IOException {
         File[] kids = dest.listFiles();
         if (kids == null || kids.length != 1 || !kids[0].isDirectory()) return;
         File inner = kids[0];
@@ -838,7 +908,7 @@ final class NativeBridge {
         if (!tmp.renameTo(dest)) throw new IOException("No se pudo reorganizar el zip");
     }
 
-    private static void zipRec(ZipOutputStream zip, File f, String name) throws IOException {
+    static void zipRec(ZipOutputStream zip, File f, String name) throws IOException {
         if (f.isDirectory()) {
             if (SKIP_DIRS.contains(f.getName()) && !f.getName().equals(name)) return;
             File[] kids = sorted(f);

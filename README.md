@@ -165,7 +165,7 @@ sudo dpkg -i src-tauri/target/release/bundle/deb/*.deb && sudo apt install -f
 ### Android
 
 La app para Android vive en [`android/`](android/README.md): editor CodeMirror 6 con barra de teclas extra,
-proyectos, vista previa en vivo, búsqueda, terminal e IA, en un APK de ~1,5 MB (Android 7.0+).
+proyectos, vista previa en vivo, búsqueda, terminal e IA, en un APK de ~1,7 MB (Android 7.0+).
 
 ```bash
 sudo apt-get install aapt zipalign apksigner dalvik-exchange   # Debian/Ubuntu

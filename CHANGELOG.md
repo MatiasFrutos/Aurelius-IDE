@@ -2,6 +2,17 @@
 
 Historial de cambios de Aurelius IDE (movido desde el README).
 
+## Android 1.2 — Git, 24 herramientas, pruebas y Google Play
+
+- **Git integrado** (isomorphic-git sobre el puente nativo): clonar por HTTPS, cambios con diferencias respecto al último commit, commit, push, pull, ramas, historial y mensaje de commit con IA.
+- **8 herramientas nuevas** (24 en total): cliente HTTP, CSV y tablas Markdown, YAML ⇄ JSON, SQL, cron, QR, gradientes CSS y unidades CSS.
+- **Emmet** en HTML/CSS/JSX/Vue y **formateo de SQL**. La tecla ⇥ de la barra actúa como el Tab físico.
+- El código que insertan la IA y las herramientas **respeta la sangría**; textos internos del editor en español.
+- **Reportar respuestas de la IA** (requisito de Google Play para IA generativa).
+- **Pruebas**: 12 pruebas de la parte nativa en la JVM (archivos, zip-slip, rutas, token, terminal, HTTP binario) y 20 comprobaciones E2E (editor, Prettier, Emmet, IA, herramientas, búsqueda y Git contra un servidor real). Ambas en el CI.
+- **Fluidez**: barra de estado por fotograma, menos trabajo por tecla, Git y su polyfill cargados solo al usarlos.
+- **Google Play**: carpeta `android/playstore/` con ícono, gráfico destacado, 8 capturas de móvil, capturas de tablet, ficha completa y política de privacidad; opción `--aab` para el App Bundle.
+
 ## Android 1.1 — más herramientas, más fluida, más premium
 
 - **Inicio**: nuevo panel con el proyecto activo (archivos, tamaño, última modificación), acciones rápidas, recientes, proyectos, herramientas e IA.

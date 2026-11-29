@@ -4,7 +4,8 @@
 # Requisitos (Ubuntu/Debian):  sudo apt-get install aapt zipalign apksigner dalvik-exchange openjdk-17-jdk
 # (en Arch/Omarchy: android-sdk-build-tools desde AUR, o usa Gradle/Android Studio con app/build.gradle)
 #
-# Uso:   bash android/scripts/build-apk.sh [--skip-web] [--debug]
+# Uso:   bash android/scripts/build-apk.sh [--skip-web] [--debug] [--aab]
+#        --aab además genera el Android App Bundle para Google Play (descarga bundletool de GitHub).
 # Firma: por defecto genera android/keystore/aurelius-dev.jks (ignorado por git).
 #        Para una firma propia: AURELIUS_KEYSTORE=... AURELIUS_KEYSTORE_PASS=... AURELIUS_KEY_ALIAS=...
 set -euo pipefail
@@ -24,11 +25,15 @@ MIN_SDK=24
 TARGET_SDK=35
 
 SKIP_WEB=0
+AAB=0
+BUNDLETOOL_VERSION="1.17.2"
+BUNDLETOOL_SHA256="2d4ad908faea64047c1cc9cb747e6aa667c6ab192e09607bd16b67246a8cd6ae"
 DEBUGGABLE=0
 for arg in "$@"; do
   case "$arg" in
     --skip-web) SKIP_WEB=1 ;;
     --debug) DEBUGGABLE=1 ;;
+    --aab) AAB=1 ;;
     *) echo "Opción desconocida: $arg" >&2; exit 2 ;;
   esac
 done
@@ -145,3 +150,40 @@ rm -f "$APK.idsig"
 
 SIZE="$(du -h "$APK" | cut -f1)"
 step "Listo: $APK ($SIZE, versión $VERSION_NAME/$VERSION_CODE, Android 7.0+)"
+
+# ---------------------------------------------------------------- App Bundle (Google Play)
+if [ "$AAB" = 1 ]; then
+  step "Android App Bundle (.aab) para Google Play"
+  need jarsigner "Instala un JDK 17 o superior."
+  BUNDLETOOL="$TOOLS/bundletool-all-$BUNDLETOOL_VERSION.jar"
+  if [ ! -f "$BUNDLETOOL" ]; then
+    curl -fL --retry 3 -o "$BUNDLETOOL.part" \
+      "https://github.com/google/bundletool/releases/download/$BUNDLETOOL_VERSION/bundletool-all-$BUNDLETOOL_VERSION.jar"
+    echo "$BUNDLETOOL_SHA256  $BUNDLETOOL.part" | sha256sum -c - >/dev/null
+    mv "$BUNDLETOOL.part" "$BUNDLETOOL"
+  fi
+  # Recursos en formato protobuf (lo que exige un App Bundle).
+  aapt2 link --proto-format \
+    -I "$FRAMEWORK_RES" \
+    --manifest "$MANIFEST" \
+    --min-sdk-version "$MIN_SDK" \
+    --target-sdk-version "$TARGET_SDK" \
+    --version-code "$VERSION_CODE" \
+    --version-name "$VERSION_NAME" \
+    -A "$APP/assets" \
+    --auto-add-overlay \
+    -o "$I/proto.apk" \
+    "$I/res.zip"
+  rm -rf "$I/module" "$I/base.zip"
+  mkdir -p "$I/module/manifest" "$I/module/dex"
+  (cd "$I/module" && unzip -q ../proto.apk && mv AndroidManifest.xml manifest/)
+  cp "$I/dex/classes.dex" "$I/module/dex/"
+  (cd "$I/module" && zip -q -r -X ../base.zip manifest dex res assets resources.pb)
+  AAB_OUT="$OUT/aurelius-ide-$VERSION_NAME.aab"
+  rm -f "$AAB_OUT"
+  java -jar "$BUNDLETOOL" build-bundle --modules="$I/base.zip" --output="$AAB_OUT"
+  jarsigner -keystore "$KS" -storepass "$KS_PASS" -keypass "$KS_PASS" \
+    -sigalg SHA256withRSA -digestalg SHA-256 "$AAB_OUT" "$KEY_ALIAS" >/dev/null
+  jarsigner -verify "$AAB_OUT" >/dev/null && echo "Firma del .aab verificada."
+  step "Listo: $AAB_OUT ($(du -h "$AAB_OUT" | cut -f1)) — súbelo en Play Console (Producción o Pruebas internas)"
+fi

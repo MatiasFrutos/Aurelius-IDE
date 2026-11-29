@@ -1,0 +1,189 @@
+# Ficha de Google Play — Aurelius IDE
+
+Todo lo que pide Play Console para publicar la app, listo para copiar y pegar.
+Los recursos gráficos están en esta carpeta y se regeneran con
+`node android/scripts/playstore-assets.cjs` (después de `npm run android:web`).
+
+---
+
+## 1. Datos de la app
+
+| Campo | Valor |
+| --- | --- |
+| **Nombre de la app** (máx. 30) | `Aurelius IDE: Código y Git` |
+| **ID del paquete** | `com.aurelius.ide` |
+| **Categoría** | Herramientas *(alternativa: Productividad)* |
+| **Idioma predeterminado** | Español (es-ES) — añade es-419 si quieres variante latinoamericana |
+| **Precio** | Gratis |
+| **Anuncios** | No contiene anuncios |
+| **Público objetivo** | 18 años o más (herramienta para desarrolladores) |
+| **Sitio web** | https://github.com/MatiasFrutos/Aurelius-IDE |
+| **Correo de contacto** | *(tu correo de soporte; es obligatorio y será público)* |
+| **Política de privacidad (URL)** | Publica [`PRIVACY.md`](PRIVACY.md) (GitHub Pages o el enlace del archivo en GitHub) y pega su URL |
+
+## 2. Descripción breve (máx. 80 caracteres)
+
+```
+Editor de código para Android con Git, IA, vista previa y 24 herramientas
+```
+
+## 3. Descripción completa (máx. 4000 caracteres)
+
+```
+Aurelius IDE convierte tu Android en un entorno de desarrollo de verdad. Escribe, ejecuta, versiona y mejora tu código desde el móvil o la tablet, con la comodidad de un editor de escritorio y una interfaz pensada para el dedo.
+
+✦ EDITOR POTENTE
+• Resaltado de sintaxis para más de 100 lenguajes: JavaScript, TypeScript, HTML, CSS, Python, Rust, Go, Java, Kotlin, PHP, SQL, Markdown, JSON, YAML y muchos más.
+• Autocompletado, cierre automático de paréntesis, multicursor y búsqueda con reemplazo.
+• Barra de teclas extra sobre el teclado: Tab, flechas con repetición, llaves, paréntesis y símbolos a un toque.
+• Emmet para HTML y CSS: escribe ul>li*3 y pulsa Tab.
+• Formatear documento con Prettier (JS, TS, JSON, CSS, HTML, Markdown, YAML) y SQL.
+• Ir a símbolo, ir a línea, paleta de comandos y atajos con teclado físico.
+• Pellizca para cambiar el tamaño de letra. Modo lectura para desplazarte sin que salte el teclado.
+• Autoguardado, historial local de versiones y comparación de cambios.
+
+✦ GIT INTEGRADO
+• Clona repositorios de GitHub, GitLab, Gitea o tu propio servidor por HTTPS.
+• Ve los cambios, compara cada archivo con el último commit y haz commit, push y pull.
+• Ramas: crea y cambia de rama en segundos.
+• Mensajes de commit generados con IA.
+
+✦ ASISTENTE DE IA
+• Compatible con Claude (Anthropic), OpenAI, Google Gemini, OpenRouter, Ollama en tu red local y cualquier API compatible con OpenAI.
+• Explica, revisa, corrige, refactoriza, documenta o escribe tests con un toque.
+• El archivo o la selección actual viajan como contexto.
+• Revisa los cambios propuestos en una vista de diferencias antes de aplicarlos.
+• Tus claves de API se guardan solo en tu dispositivo.
+
+✦ VISTA PREVIA Y EJECUCIÓN
+• Vista previa en vivo de páginas HTML con su CSS, JavaScript e imágenes: se recarga al guardar.
+• Markdown renderizado y JavaScript con consola integrada.
+• Terminal con la shell de Android y colores ANSI.
+
+✦ 24 HERRAMIENTAS PARA DESARROLLADORES (SIN CONEXIÓN)
+Cliente HTTP para probar APIs, JSON (formatear, minificar, a TypeScript), CSV y tablas Markdown, YAML ⇄ JSON, formateador SQL, Base64, URL, hash (SHA-256, SHA-512, MD5), decodificador JWT, probador de expresiones regulares, explicador de cron, generador de QR, colores con contraste, gradientes CSS, unidades CSS, fechas y timestamps, UUID, contraseñas seguras, lorem ipsum, conversor de mayúsculas, bases numéricas y comparador de textos.
+
+✦ TUS PROYECTOS, BAJO TU CONTROL
+• Varios proyectos con explorador de archivos y menú contextual.
+• Plantillas: web, landing con Tailwind, React sin compilar, API con Node y Express, Python y notas.
+• Importa una carpeta del teléfono y guarda los cambios de vuelta en ella. Importa y exporta .zip.
+• Abre archivos de código desde otras apps con «Abrir con Aurelius».
+• Búsqueda y reemplazo en todo el proyecto.
+
+✦ DISEÑO PREMIUM
+• Temas Oscuro, Grafito, AMOLED y Claro con 8 colores de acento.
+• Diseño adaptado a tablet con paneles lado a lado.
+• Rápido y ligero: menos de 3 MB, sin publicidad y sin cuentas.
+
+Aurelius IDE no recopila tus datos. Tus archivos se quedan en el almacenamiento privado de la app y solo salen de tu dispositivo cuando tú lo decides: al usar Git con tu servidor o al preguntar a la IA con el proveedor que configures.
+```
+
+## 4. Novedades de esta versión (máx. 500 caracteres)
+
+```
+Versión 1.2
+• Git integrado: clonar, commit, push, pull y ramas.
+• 8 herramientas nuevas: cliente HTTP, CSV y tablas, YAML, SQL, cron, QR, gradientes y unidades CSS.
+• Emmet para HTML y CSS, y formateo de SQL.
+• El código de la IA respeta la sangría al insertarlo.
+• Reportar respuestas de la IA.
+• Más fluidez al escribir y arranque más rápido.
+```
+
+## 5. Recursos gráficos
+
+| Recurso | Archivo | Requisito de Play |
+| --- | --- | --- |
+| Icono de la app | `icon-512.png` | 512 × 512 PNG de 32 bits |
+| Gráfico destacado | `feature-graphic.jpg` | 1024 × 500 JPG o PNG de 24 bits |
+| Capturas de teléfono (8) | `screenshots/phone/*.jpg` | 1080 × 2160 (relación 1:2), entre 2 y 8 |
+| Capturas de tablet de 7" (4) | `screenshots/tablet-7/*.jpg` | 1920 × 1200 |
+| Capturas de tablet de 10" (4) | `screenshots/tablet-10/*.jpg` | 2560 × 1600 |
+
+Orden recomendado de las capturas de teléfono:
+
+1. `01-editor.jpg` — Un editor de verdad, hecho para el móvil
+2. `02-home.jpg` — Tu espacio de trabajo, en un vistazo
+3. `03-ai.jpg` — IA integrada: explica, corrige y crea
+4. `04-diff.jpg` — Revisa cada cambio antes de aplicarlo
+5. `05-git.jpg` — Git en tu bolsillo
+6. `06-preview.jpg` — Vista previa en vivo
+7. `07-tools.jpg` — 24 herramientas para desarrolladores
+8. `08-palette.jpg` — Rápido como el escritorio
+
+## 6. Clasificación de contenido (cuestionario IARC)
+
+- Categoría: **Utilidad, productividad, comunicación u otra**.
+- Violencia, sexo, lenguaje, drogas, apuestas: **No** en todas.
+- ¿Los usuarios pueden interactuar o intercambiar contenido entre sí? **No**.
+- ¿Comparte la ubicación del usuario? **No**.
+- ¿Permite compras digitales? **No**.
+- ¿Contiene contenido generado por IA? **Sí** — respuestas de modelos de terceros elegidos y configurados por el usuario. La app permite **reportar y ocultar** cualquier respuesta desde el propio chat (botón «Reportar»).
+
+Resultado esperado: **PEGI 3 / Para todos**.
+
+## 7. Seguridad de los datos (Data safety)
+
+Respuestas sugeridas, coherentes con el funcionamiento de la app:
+
+- **¿La app recopila o comparte alguno de los tipos de datos de usuario obligatorios?** → **Sí**, solo por la función de IA opcional:
+  - **Contenido de la app → Otro contenido generado por el usuario** (código y preguntas que el usuario envía al asistente).
+    - **Compartido** con el proveedor de IA que el propio usuario configura (Anthropic, OpenAI, Google, OpenRouter u otro). No lo recibe el desarrollador.
+    - Finalidad: **Funcionalidad de la app**.
+    - **Opcional**: solo se envía cuando el usuario usa el asistente.
+- **¿Los datos se cifran en tránsito?** → **Sí** (HTTPS). *Excepción: si el usuario configura a propósito un servidor local por http, como Ollama en su red.*
+- **¿Los usuarios pueden solicitar que se eliminen los datos?** → **Sí**: todo se guarda en el dispositivo y se borra desde la app (eliminar proyectos y conversaciones) o al desinstalarla.
+- Git: los archivos se envían **solo** al servidor Git que el usuario indica al hacer push o pull; es una transferencia iniciada por el usuario a un servicio que él elige.
+- **No** se recopilan: ubicación, contactos, identificadores, información financiera, de salud, fotos, audio, registros de fallos ni analíticas.
+
+## 8. Permisos
+
+| Permiso | Motivo |
+| --- | --- |
+| `INTERNET` | IA, Git, cliente HTTP y recursos externos en la vista previa |
+| `ACCESS_NETWORK_STATE` | Saber si hay conexión antes de las operaciones de red |
+
+No pide almacenamiento, cámara, ubicación ni contactos: los archivos del dispositivo se abren con el selector del sistema (Storage Access Framework).
+
+## 9. Acceso a la app
+
+No requiere inicio de sesión ni cuenta: marca **«Toda la funcionalidad está disponible sin acceso especial»**.
+*(La IA necesita una clave de API propia del usuario; no hace falta para revisar la app.)*
+
+## 10. Publicar paso a paso
+
+1. **Compila el App Bundle** (Play solo acepta `.aab`):
+   - Con el script: `bash android/scripts/build-apk.sh --aab` → `android/build/outputs/aurelius-ide-<versión>.aab`.
+   - O con Android Studio / Gradle: `cd android && ./gradlew bundleRelease`.
+2. **Clave de subida**: crea una propia y guárdala bien:
+   ```bash
+   keytool -genkeypair -v -keystore ~/claves/aurelius-upload.jks -alias aurelius -keyalg RSA -keysize 4096 -validity 10000
+   AURELIUS_KEYSTORE=~/claves/aurelius-upload.jks AURELIUS_KEYSTORE_PASS=... AURELIUS_KEY_ALIAS=aurelius \
+     bash android/scripts/build-apk.sh --aab
+   ```
+   Activa **Firma de apps de Google Play** (Play App Signing) al crear la app: Google guarda la clave final y tú solo subes con la de subida.
+3. En **Play Console → Crear app**: nombre, idioma, app gratuita, declaraciones.
+4. Completa **Configurar la app**: política de privacidad, acceso a la app, anuncios (no), clasificación de contenido, público objetivo, seguridad de los datos (secciones 6–9).
+5. **Ficha de Play Store**: textos de las secciones 1–3 y los recursos de la sección 5.
+6. **Pruebas → Prueba interna**: sube el `.aab`, añade tu correo como tester e instala desde el enlace.
+7. Cuentas personales nuevas: Google exige una **prueba cerrada con al menos 12 testers durante 14 días** antes de poder pasar a producción.
+8. **Producción**: crea la versión, pega las «Novedades» (sección 4) y envía a revisión.
+9. En cada actualización sube `versionCode` en `android/version.json`.
+
+Requisitos técnicos ya cumplidos: `targetSdkVersion 35`, `minSdkVersion 24`, sin bibliotecas nativas (sin requisito de páginas de 16 KB), sin permisos sensibles.
+
+---
+
+## English listing (optional translation)
+
+**Title:** `Aurelius IDE: Code & Git`
+
+**Short description:**
+```
+Code editor for Android with Git, AI, live preview and 24 developer tools
+```
+
+**Full description (summary):**
+```
+Aurelius IDE turns your Android device into a real development environment. A fast code editor with syntax highlighting for 100+ languages, an extra-keys bar, Emmet, Prettier formatting and a command palette; built-in Git (clone, commit, push, pull, branches); an AI assistant that works with Claude, OpenAI, Gemini, OpenRouter and Ollama, with diff review before applying changes; live HTML preview, Markdown and JavaScript console; an Android shell terminal; and 24 offline developer tools (HTTP client, JSON, CSV, YAML, SQL, Base64, hashes, JWT, regex, cron, QR, colors, gradients and more). No ads, no account, your files stay on your device.
+```

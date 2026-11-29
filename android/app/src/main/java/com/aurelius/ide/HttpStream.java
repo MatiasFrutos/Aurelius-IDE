@@ -55,6 +55,18 @@ final class HttpStream implements Runnable {
         }
     }
 
+    /** Lee hasta llenar el búfer o hasta el final del flujo. */
+    private static int readFully(InputStream in, byte[] buf) throws java.io.IOException {
+        int total = 0;
+        while (total < buf.length) {
+            int n = in.read(buf, total, buf.length - total);
+            if (n < 0) break;
+            total += n;
+            if (in.available() <= 0 && total > 0) break;
+        }
+        return total;
+    }
+
     @Override
     public void run() {
         try {
@@ -75,8 +87,13 @@ final class HttpStream implements Runnable {
                 }
             }
             String body = req.has("body") && !req.isNull("body") ? req.optString("body") : null;
-            if (body != null && !"GET".equals(method)) {
-                byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = null;
+            if (req.has("bodyB64") && !req.isNull("bodyB64")) {
+                bytes = android.util.Base64.decode(req.optString("bodyB64"), android.util.Base64.DEFAULT);
+            } else if (body != null) {
+                bytes = body.getBytes(StandardCharsets.UTF_8);
+            }
+            if (bytes != null && !"GET".equals(method)) {
                 c.setDoOutput(true);
                 c.setFixedLengthStreamingMode(bytes.length);
                 try (OutputStream os = c.getOutputStream()) {
@@ -96,7 +113,16 @@ final class HttpStream implements Runnable {
             listener.onEvent(status0.toString());
 
             InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
-            if (in != null) {
+            if (in != null && req.optBoolean("binary")) {
+                // Respuesta binaria (Git): bloques en base64.
+                byte[] buf = new byte[96 * 1024];
+                try (InputStream is = in) {
+                    int n;
+                    while (!aborted && (n = readFully(is, buf)) > 0) {
+                        send("data", "b64", android.util.Base64.encodeToString(buf, 0, n, android.util.Base64.NO_WRAP));
+                    }
+                }
+            } else if (in != null) {
                 char[] buf = new char[8192];
                 StringBuilder sb = new StringBuilder();
                 try (Reader r = new InputStreamReader(in, StandardCharsets.UTF_8)) {

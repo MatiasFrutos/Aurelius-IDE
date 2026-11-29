@@ -3,7 +3,7 @@
 Versión para Android de Aurelius IDE: un editor de código rápido y cómodo para el móvil y la tablet,
 con la misma identidad visual que la app de escritorio.
 
-- **APK ligero** (~1,5 MB), sin Electron, sin frameworks pesados: una sola `Activity` con un `WebView`
+- **APK ligero** (~1,7 MB), sin Electron, sin frameworks pesados: una sola `Activity` con un `WebView`
   y la interfaz en JavaScript (CodeMirror 6) servida desde los assets.
 - **Android 7.0+** (API 24), `targetSdk 35`. Pantalla completa con soporte de bordes (Android 15) y del teclado.
 
@@ -13,12 +13,14 @@ con la misma identidad visual que la app de escritorio.
 |---|---|
 | **Inicio** | Panel con el proyecto activo y sus estadísticas, acciones rápidas, archivos recientes, proyectos, herramientas y estado de la IA. |
 | **Editor** | CodeMirror 6, resaltado para 100+ lenguajes (carga bajo demanda y precarga en segundo plano), autocompletado, cierre de paréntesis, búsqueda y reemplazo, multi-cursor, historial por pestaña. Archivos de más de 1,5 MB sin resaltado para mantener la fluidez. |
-| **Formatear** | Prettier integrado y sin conexión (JS, TS, JSX, JSON, CSS/SCSS/Less, HTML, Vue, Markdown, YAML), con opción de formatear al guardar. |
+| **Git** | Clonar por HTTPS (GitHub, GitLab, Gitea…), ver cambios y compararlos con el último commit, commit, push, pull, ramas, historial y mensajes de commit generados con IA. Token de acceso guardado solo en el dispositivo. Todo en JavaScript (isomorphic-git) sobre el puente nativo: sin CORS. |
+| **Emmet** | En HTML, CSS, JSX y Vue: `ul>li.item*3` + ⇥ (o `Ctrl+E`). La tecla ⇥ de la barra se comporta como el Tab físico. |
+| **Formatear** | Prettier integrado y sin conexión (JS, TS, JSX, JSON, CSS/SCSS/Less, HTML, Vue, Markdown, YAML) y SQL (sql-formatter), con opción de formatear al guardar. |
 | **Diferencias** | Visor unificado de cambios: revisa lo que propone la IA antes de aplicarlo, los cambios sin guardar y las versiones del historial. |
 | **Historial local** | Versiones anteriores de cada archivo (una cada 2 min como máximo, 30 por archivo), con comparación y restauración. |
 | **Ir a símbolo** | `@` en la paleta: funciones, clases, métodos, reglas CSS y títulos de Markdown/HTML. |
 | **Modo lectura** | Candado en la barra superior: desplázate por el código sin que aparezca el teclado. Pantalla completa inmersiva y opción de mantener la pantalla encendida. |
-| **Herramientas** | 16 utilidades sin conexión: JSON (formatear, minificar, ordenar, → TypeScript), Base64, URL, hash (SHA-1/256/512, MD5), JWT, casos, líneas y texto, escapar, bases numéricas, probador de regex, colores (HEX/RGB/HSL y contraste), fechas/timestamps, UUID, contraseñas, lorem ipsum y comparar textos. Usan la selección del editor como entrada e insertan el resultado. |
+| **Herramientas** | 24 utilidades: cliente HTTP (REST, sin CORS, copiar como cURL), JSON (formatear, minificar, ordenar, → TypeScript), CSV ⇄ JSON y tablas Markdown, YAML ⇄ JSON, SQL, Base64, URL, hash (SHA-1/256/512, MD5), JWT, casos, líneas y texto, escapar, bases numéricas, probador de regex, cron (explicación y próximas ejecuciones), QR, colores (HEX/RGB/HSL y contraste), gradientes CSS, unidades CSS, fechas/timestamps, UUID, contraseñas, lorem ipsum y comparar textos. Usan la selección del editor como entrada e insertan el resultado respetando la sangría. |
 | **Plantillas** | Nuevo proyecto desde plantilla: Web, Landing Tailwind, React sin build, API Node + Express, Python, Notas Markdown o vacío. |
 | **Pensado para el dedo** | Barra de teclas extra sobre el teclado (⇥, flechas con repetición, `{}` `()` `[]`, símbolos, deshacer, comentar…), pellizco para el tamaño de letra, deslizar desde el borde para el explorador, botón Atrás que cierra capas. |
 | **Proyectos** | Workspace privado con varios proyectos. Importar carpeta del dispositivo (queda vinculada: *Guardar en…* devuelve los cambios), importar/exportar `.zip`, importar archivos sueltos, «Abrir con Aurelius» desde otras apps. |
@@ -26,7 +28,7 @@ con la misma identidad visual que la app de escritorio.
 | **Vista previa** | `▶` sobre un `.html` abre una vista en vivo (con CSS/JS/imágenes relativos) que se recarga al guardar; `.md` se renderiza; `.js` se ejecuta con consola; `.sh` va a la terminal. |
 | **Buscar** | Búsqueda en todo el proyecto (texto o regex, mayúsculas) ejecutada en Java, con reemplazo masivo. |
 | **Terminal** | `/system/bin/sh` persistente en la carpeta del proyecto, con colores ANSI y salida incremental (sin PTY: los programas interactivos no funcionan). |
-| **IA** | Claude (Anthropic), OpenAI, Gemini, OpenRouter, Ollama en tu red o cualquier API compatible con OpenAI. Respuestas en streaming, acciones rápidas (explicar, revisar, corregir, refactorizar, tests, documentar) y botones en cada bloque de código: copiar, insertar, aplicar al archivo o crear archivo. |
+| **IA** | Claude (Anthropic), OpenAI, Gemini, OpenRouter, Ollama en tu red o cualquier API compatible con OpenAI. Cada respuesta se puede copiar o **reportar** (se oculta; requisito de Google Play para IA generativa). Respuestas en streaming, acciones rápidas (explicar, revisar, corregir, refactorizar, tests, documentar) y botones en cada bloque de código: copiar, insertar, aplicar al archivo o crear archivo. |
 | **Paleta** | Abrir archivo con búsqueda difusa, `>` comandos, `@` símbolos, `:` ir a línea. Atajos con teclado físico: `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+Shift+O`, `Ctrl+S`, `Shift+Alt+F`, `Ctrl+Shift+F`, `Ctrl+B`, `Ctrl+W`, `Ctrl+G`, `F5`. |
 | **Tablet** | Desde 840 px de ancho: explorador fijo a la izquierda y el panel (IA, terminal, búsqueda, vista previa) junto al editor. |
 | **Temas** | Oscuro, Grafito, AMOLED y Claro, con 8 colores de acento. |
@@ -60,6 +62,25 @@ AURELIUS_KEYSTORE=~/claves/aurelius.jks AURELIUS_KEYSTORE_PASS=... AURELIUS_KEY_
 
 Abre la carpeta `android/` en Android Studio (o `cd android && ./gradlew assembleDebug`).
 La tarea `buildWeb` compila la interfaz antes de empaquetar (requiere `npm ci` en la raíz).
+
+### Google Play (App Bundle)
+
+```bash
+bash android/scripts/build-apk.sh --aab      # → android/build/outputs/aurelius-ide-<versión>.aab
+```
+
+La ficha completa (textos, clasificación, seguridad de los datos, pasos de publicación) está en
+[`playstore/PLAYSTORE.md`](playstore/PLAYSTORE.md), con el ícono, el gráfico destacado y las capturas
+de móvil y tablet. Se regeneran con `node android/scripts/playstore-assets.cjs`.
+
+### Pruebas
+
+```bash
+mvn -q test -f android/tests/jvm/pom.xml     # parte nativa (Java) en la JVM con el framework de Android 14
+node android/tests/e2e/smoke.cjs             # interfaz completa + Git contra un servidor real (Playwright)
+```
+
+El CI ejecuta ambas en cada cambio y publica el APK como artefacto.
 
 ### Desarrollo de la interfaz
 

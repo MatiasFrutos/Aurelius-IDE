@@ -59,8 +59,15 @@ jobs:
           path: ~/.cache/aurelius-android
           key: android-framework-14-robolectric-10818077
       - run: npm ci
+      - name: Pruebas nativas (Java en la JVM con el framework de Android)
+        run: mvn -q -B test -f android/tests/jvm/pom.xml
       - name: APK
         run: bash android/scripts/build-apk.sh
+      - name: Pruebas E2E de la interfaz (Playwright + servidor Git real)
+        run: |
+          npm i --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+          node android/tests/e2e/smoke.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: aurelius-ide-android

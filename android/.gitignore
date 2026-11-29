@@ -10,3 +10,4 @@ keystore/
 *.jks
 *.keystore
 *.idsig
+tests/jvm/target/

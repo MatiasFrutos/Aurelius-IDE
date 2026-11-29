@@ -15,6 +15,7 @@ import * as keybar from "./keybar.js";
 import * as home from "./home.js";
 import * as tools from "./tools.js";
 import * as history from "./history.js";
+import * as gitView from "./git-lazy.js";
 import { canFormat, format } from "./format.js";
 import { icon, fileBadge } from "./icons.js";
 import { WELCOME_PROJECT, WELCOME_FILES } from "./welcome.js";
@@ -23,6 +24,7 @@ import { $, $$, esc, toast, sheet, confirm, popLayer, basename, dirname, joinPat
 const VIEWS = {
   home: { title: "Inicio", icon: "home" },
   tools: { title: "Herramientas", icon: "wrench" },
+  git: { title: "Git", icon: "branch" },
   editor: { title: "Editor", icon: "code" },
   search: { title: "Buscar", icon: "search" },
   terminal: { title: "Terminal", icon: "terminal" },
@@ -71,6 +73,7 @@ function shell() {
         </section>
         <section class="view" data-view="home"></section>
         <section class="view" data-view="tools"></section>
+        <section class="view" data-view="git"></section>
         <section class="view" data-view="search"></section>
         <section class="view" data-view="terminal"></section>
         <section class="view" data-view="ai"></section>
@@ -122,6 +125,7 @@ export function showView(name, { focus = false } = {}) {
   if (name === "ai" && focus) ai.focusInput();
   if (name === "settings") renderSettings();
   if (name === "home") home.render();
+  if (name === "git") gitView.render();
   if (name === "editor") requestAnimationFrame(() => editor.getView()?.requestMeasure());
   if (!wide()) closeDrawer();
   updateChrome();
@@ -191,17 +195,27 @@ function updateChrome() {
   updateStatus();
 }
 
+let statusEls = null;
+let statusLangPath = "";
 function updateStatus() {
   const path = editor.active();
   const bar = $("#statusbar");
-  if (!path) { bar.innerHTML = ""; return; }
+  if (!path) { bar.innerHTML = ""; statusEls = null; return; }
+  if (!statusEls) {
+    bar.innerHTML = `<span class="st-pos"></span><span class="grow"></span><span class="st-lang"></span><span class="dot st-save"></span>`;
+    statusEls = { pos: bar.querySelector(".st-pos"), lang: bar.querySelector(".st-lang"), save: bar.querySelector(".st-save") };
+    statusLangPath = "";
+  }
   const c = editor.cursorInfo();
   const dirty = editor.isDirty(path);
-  bar.innerHTML = `
-    <span>Ln ${c?.line ?? 1}, Col ${c?.col ?? 1}${c?.selected ? ` · ${c.selected} sel.` : ""}</span>
-    <span class="grow"></span>
-    <span>${esc(editor.languageName(path))}</span>
-    <span class="dot ${dirty ? "dirty" : ""}">${dirty ? (settings.autosave ? "Guardando…" : "Sin guardar") : "Guardado"}</span>`;
+  const pos = `Ln ${c?.line ?? 1}, Col ${c?.col ?? 1}${c?.selected ? ` · ${c.selected} sel.` : ""}`;
+  if (statusEls.pos.textContent !== pos) statusEls.pos.textContent = pos;
+  if (statusLangPath !== path) { statusLangPath = path; statusEls.lang.textContent = editor.languageName(path); }
+  const save = dirty ? (settings.autosave ? "Guardando…" : "Sin guardar") : "Guardado";
+  if (statusEls.save.textContent !== save) {
+    statusEls.save.textContent = save;
+    statusEls.save.classList.toggle("dirty", dirty);
+  }
 }
 
 function renderEmpty() {
@@ -282,6 +296,7 @@ async function moreMenu() {
     ] : []),
     { label: "Paleta de comandos", icon: "command", value: "commands" },
     { label: "Herramientas", icon: "wrench", value: "tools" },
+    { label: "Git", icon: "branch", value: "git", hint: "Commit, push, pull, ramas" },
     { label: document.body.classList.contains("zen") ? "Salir de pantalla completa" : "Pantalla completa", icon: document.body.classList.contains("zen") ? "minimize" : "maximize", value: "zen" },
     { label: settings.wordWrap ? "Desactivar ajuste de línea" : "Activar ajuste de línea", icon: "wrap", value: "wrap" },
     { label: "Ajustes", icon: "settings", value: "settings" }
@@ -296,6 +311,7 @@ async function moreMenu() {
     case "unsaved": history.showUnsaved(); break;
     case "lock": toggleLock(); break;
     case "tools": showView("tools"); break;
+    case "git": showView("git"); break;
     case "zen": setZen(!document.body.classList.contains("zen")); break;
     case "ask": showView("ai", { focus: true }); break;
     case "save": editor.save(); break;
@@ -485,6 +501,8 @@ function registerCommands() {
     { label: "Pantalla completa", icon: "maximize", run: () => setZen(!document.body.classList.contains("zen")) },
     { label: "Inicio", icon: "home", run: () => showView("home") },
     { label: "Herramientas", icon: "wrench", run: () => showView("tools") },
+    { label: "Git: cambios y commit", icon: "branch", run: () => showView("git") },
+    { label: "Git: clonar repositorio", icon: "download", run: () => gitView.cloneRepo() },
     ...tools.list().map((t) => ({ label: `Herramienta: ${t.name}`, icon: t.icon, keywords: t.desc, run: () => { showView("tools"); tools.open(t.id); } })),
     { label: "Nuevo archivo", icon: "file-plus", run: () => explorer.newFile(session.project) },
     { label: "Nueva carpeta", icon: "folder-plus", run: () => explorer.newFolder(session.project) },
@@ -566,6 +584,7 @@ async function boot() {
   preview.init($('.view[data-view="preview"]'));
   home.init($('.view[data-view="home"]'));
   tools.init($('.view[data-view="tools"]'));
+  gitView.init($('.view[data-view="git"]'));
   history.init();
   keybar.init($("#keybar"));
   wireSettings();
@@ -576,7 +595,11 @@ async function boot() {
   editor.events.addEventListener("tabs", renderTabs);
   editor.events.addEventListener("active", () => { renderTabs(); explorer.markActive(); if (!editor.active()) renderEmpty(); });
   editor.events.addEventListener("dirty", () => { renderTabs(); explorer.markActive(); });
-  editor.events.addEventListener("cursor", updateStatus);
+  // La barra de estado se actualiza como mucho una vez por fotograma (escribir no se frena).
+  let statusFrame = 0;
+  editor.events.addEventListener("cursor", () => {
+    if (!statusFrame) statusFrame = requestAnimationFrame(() => { statusFrame = 0; updateStatus(); });
+  });
   editor.events.addEventListener("focus", updateKeybar);
   editor.events.addEventListener("lock", updateChrome);
   editor.events.addEventListener("save-request", saveWithFormat);
@@ -584,12 +607,14 @@ async function boot() {
 
   explorer.events.addEventListener("open", (e) => openFile(e.detail.path, { focus: e.detail.focus }));
   explorer.events.addEventListener("quick-open", () => palette.open());
-  explorer.events.addEventListener("project", () => { renderEmpty(); terminal.notifyProjectChanged(); if (currentView === "home") home.render(); });
+  explorer.events.addEventListener("git", () => showView("git"));
+  explorer.events.addEventListener("project", () => { renderEmpty(); terminal.notifyProjectChanged(); if (currentView === "home") home.render(); if (currentView === "git") gitView.render(); });
   search.events.addEventListener("open", (e) => openFile(e.detail.path, { line: e.detail.line, col: e.detail.col, select: e.detail.select }));
   document.addEventListener("aurelius:open", (e) => openFile(e.detail.path));
   document.addEventListener("aurelius:goto", (e) => { showView("editor"); editor.goTo(e.detail.line); editor.focus(); });
   document.addEventListener("aurelius:show-editor", () => showView("editor"));
   document.addEventListener("aurelius:file-created", () => explorer.refresh());
+  document.addEventListener("aurelius:project", async (e) => { await explorer.setProject(e.detail.name); if (currentView === "git") gitView.render(); else if (currentView === "home") home.render(); });
 
   // Barra superior
   $(".topbar").addEventListener("click", (e) => {
@@ -654,11 +679,12 @@ async function boot() {
   if (created) await openFile(joinPath(WELCOME_PROJECT, "README.md"));
   renderTabs();
   renderEmpty();
-  const startView = ["editor", "search", "terminal", "ai", "home", "tools"].includes(session.view) ? session.view : "home";
+  const startView = ["editor", "search", "terminal", "ai", "home", "tools", "git"].includes(session.view) ? session.view : "home";
   showView(startView === "editor" && !editor.active() ? "home" : startView);
   if (settings.keepAwake && isNative) call("app.keepAwake", { on: true }).catch(() => {});
   editor.preloadLanguages(["JavaScript", "HTML", "CSS", "Markdown", "JSON", "Python", "TypeScript"]);
 
+  performance.mark("aurelius-ready");
   $("#boot")?.classList.add("gone");
   setTimeout(() => $("#boot")?.remove(), 400);
 }
@@ -681,13 +707,15 @@ async function homeAction(action, value) {
     case "open": return palette.open();
     case "new-file": return explorer.newFile(session.project);
     case "files": return openDrawer();
-    case "tools": return showView("tools");
+    case "tools": tools.showGrid(); return showView("tools");
+    case "git": return showView("git");
     case "tool": showView("tools"); return tools.open(value);
     case "recent": return openFile(value);
     case "project": await explorer.setProject(value); return home.render();
     case "new-project": await explorer.newProject(); return home.render();
     case "import-folder": await explorer.importFolder(); return home.render();
     case "import-zip": await explorer.importZip(); return home.render();
+    case "clone": return gitView.cloneRepo();
     case "ai": return showView("ai", { focus: true });
     default: return null;
   }

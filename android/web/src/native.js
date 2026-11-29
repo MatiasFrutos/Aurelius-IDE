@@ -102,6 +102,7 @@ async function mockCall(method, a = {}) {
     case "fs.read": {
       const p = n(a.path);
       if (mock.files[p] === undefined) throw new Error(`No existe: ${p}`);
+      if (mock.files[p].startsWith("\u0000b64:")) return { binary: true, size: mock.files[p].length };
       return { text: mock.files[p], size: mock.files[p].length, mtime: Date.now() };
     }
     case "fs.write": {
@@ -113,6 +114,26 @@ async function mockCall(method, a = {}) {
       return { exists: true, path: p, size: mock.files[p].length };
     }
     case "fs.mkdir": mock.files[n(a.path) + "/"] = ""; mock.save(); return true;
+    case "fs.readB64": {
+      const p = n(a.path);
+      const v = mock.files[p];
+      if (v === undefined) throw new Error(`ENOENT: ${p}`);
+      const b64 = v.startsWith("\u0000b64:") ? v.slice(5) : bytesToB64(new TextEncoder().encode(v));
+      return { b64, size: v.length, mtime: Date.now() };
+    }
+    case "fs.writeB64": {
+      const p = n(a.path);
+      let text = null;
+      try { text = new TextDecoder("utf-8", { fatal: true }).decode(b64ToBytes(a.b64)); } catch { /* binario */ }
+      mock.files[p] = text !== null && !text.includes("\u0000") ? text : `\u0000b64:${a.b64}`;
+      mock.save();
+      return true;
+    }
+    case "fs.readMany": {
+      const o = {};
+      for (const p of a.paths || []) o[p] = mock.files[n(p)] ?? null;
+      return o;
+    }
     case "fs.delete": {
       const p = n(a.path);
       for (const k of Object.keys(mock.files)) if (k === p || k.startsWith(p + "/")) delete mock.files[k];
@@ -186,14 +207,16 @@ async function mockHttp(a) {
   const ctrl = new AbortController();
   mockAborts.set(a.id, ctrl);
   try {
-    const res = await fetch(a.url, { method: a.method || "GET", headers: a.headers || {}, body: a.body ?? undefined, signal: ctrl.signal });
+    const body = a.bodyB64 ? b64ToBytes(a.bodyB64) : a.body ?? undefined;
+    const res = await fetch(a.url, { method: a.method || "GET", headers: a.headers || {}, body, signal: ctrl.signal });
     emit("http", { id: a.id, type: "status", status: res.status, headers: Object.fromEntries(res.headers.entries()) });
     const reader = res.body.getReader();
     const dec = new TextDecoder();
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      emit("http", { id: a.id, type: "data", data: dec.decode(value, { stream: true }) });
+      if (a.binary) emit("http", { id: a.id, type: "data", b64: bytesToB64(value) });
+      else emit("http", { id: a.id, type: "data", data: dec.decode(value, { stream: true }) });
     }
     emit("http", { id: a.id, type: "end" });
   } catch (err) {
@@ -225,26 +248,47 @@ export const fs = {
   copy: (from, to) => call("fs.copy", { from, to }),
   stat: (path) => call("fs.stat", { path }),
   search: (opts) => call("fs.search", opts),
-  du: (path) => call("fs.du", { path })
+  du: (path) => call("fs.du", { path }),
+  readB64: (path) => call("fs.readB64", { path }),
+  writeB64: (path, b64) => call("fs.writeB64", { path, b64 }),
+  readMany: (paths) => call("fs.readMany", { paths })
 };
 
 /** Petición HTTP en streaming. onData recibe texto; devuelve {status, abort, done}. */
-export function httpStream({ url, method = "POST", headers = {}, body = null, onStatus, onData }) {
+/**
+ * Petición HTTP en streaming por el lado nativo (sin CORS).
+ * Texto: onData(string). Binario (binary: true, bodyB64 opcional): onData(Uint8Array).
+ */
+export function httpStream({ url, method = "POST", headers = {}, body = null, bodyB64 = null, binary = false, onStatus, onData }) {
   const id = `h${++seq}${Math.random().toString(36).slice(2, 6)}`;
   let off;
   const done = new Promise((resolve, reject) => {
     off = on("http", (ev) => {
       if (ev.id !== id) return;
       if (ev.type === "status") onStatus?.(ev.status, ev.headers || {});
-      else if (ev.type === "data") onData?.(ev.data);
+      else if (ev.type === "data") onData?.(binary ? b64ToBytes(ev.b64 || "") : ev.data);
       else if (ev.type === "end") { off(); resolve(); }
       else if (ev.type === "error") { off(); reject(new Error(ev.message || "Error de red")); }
     });
   });
-  call("http.request", { id, url, method, headers, body }).catch((err) => {
+  call("http.request", { id, url, method, headers, body, bodyB64, binary }).catch((err) => {
     emit("http", { id, type: "error", message: err.message });
   });
   return { id, done, abort: () => call("http.abort", { id }) };
+}
+
+export function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export function bytesToB64(bytes) {
+  let bin = "";
+  const CH = 0x8000;
+  for (let i = 0; i < bytes.length; i += CH) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+  return btoa(bin);
 }
 
 export function haptic() {

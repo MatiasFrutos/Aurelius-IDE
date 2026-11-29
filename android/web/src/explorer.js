@@ -152,6 +152,7 @@ async function projectMenu() {
   if (!p) return projectPicker();
   const link = isNative ? await call("sync.info", { project: p }).catch(() => ({ linked: false })) : { linked: false };
   const items = [
+    { label: "Git", icon: "branch", value: "git", hint: "Cambios, commit, push y pull" },
     { label: "Importar archivos aquí", icon: "download", value: "import-files" },
     { label: "Exportar como .zip", icon: "package", value: "export-zip" },
     link.linked
@@ -164,6 +165,7 @@ async function projectMenu() {
   ];
   const act = await sheet({ title: p, subtitle: "Proyecto", items });
   try {
+    if (act === "git") return emit("git");
     if (act === "import-files") {
       const files = await call("import.files", { dest: p });
       if (files?.length) { toast(`Importados ${files.length} archivos`); refresh(); }

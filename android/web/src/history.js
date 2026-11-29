@@ -40,7 +40,7 @@ async function versions(path) {
 
 function when(ts) {
   const d = new Date(ts);
-  return `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+  return `${d.toLocaleDateString("es")} ${d.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}`;
 }
 
 /** Lista las versiones y permite comparar/restaurar. */

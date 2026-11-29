@@ -1,8 +1,8 @@
 // Editor: CodeMirror 6 con un EditorState por pestaña (cada una conserva su historial).
-import { EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection,
+import { EditorView, keymap, runScopeHandlers, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection,
   dropCursor, highlightSpecialChars, rectangularSelection, crosshairCursor, scrollPastEnd } from "@codemirror/view";
 import { EditorState, Compartment, EditorSelection } from "@codemirror/state";
-import { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo, indentMore, indentLess,
+import { defaultKeymap, history, historyKeymap, undo, redo, indentMore, indentLess,
   toggleComment, selectLine, cursorCharLeft, cursorCharRight, cursorLineUp, cursorLineDown,
   selectCharLeft, selectCharRight, cursorLineBoundaryBackward, cursorLineBoundaryForward,
   copyLineDown, deleteLine, moveLineUp, moveLineDown, selectParentSyntax } from "@codemirror/commands";
@@ -32,8 +32,21 @@ const comp = {
   indent: new Compartment(),
   complete: new Compartment(),
   brackets: new Compartment(),
-  lock: new Compartment()
+  lock: new Compartment(),
+  emmet: new Compartment()
 };
+
+/* Emmet (HTML/CSS/JSX/Vue): se carga solo cuando se abre un archivo compatible. */
+const EMMET_EXT = /\.(html?|vue|svelte|xml|css|scss|sass|less|jsx|tsx|php)$/i;
+let emmetExt = null;
+async function emmetFor(path) {
+  if (!EMMET_EXT.test(path)) return [];
+  if (!emmetExt) {
+    const m = await import("@emmetio/codemirror6-plugin");
+    emmetExt = [m.abbreviationTracker(), keymap.of([{ key: "Mod-e", run: m.expandAbbreviation }])];
+  }
+  return emmetExt;
+}
 
 let locked = false;
 const LARGE_FILE = 1_500_000; // sin resaltado por encima de ~1,5 MB para mantener la fluidez
@@ -91,6 +104,18 @@ const theme = EditorView.theme({
   ".cm-specialChar": { color: "var(--danger)" }
 });
 
+/** Textos internos de CodeMirror en español (búsqueda, diferencias, autocompletado…). */
+const PHRASES = EditorState.phrases.of({
+  "Find": "Buscar", "Replace": "Reemplazar", "next": "siguiente", "previous": "anterior", "all": "todo",
+  "match case": "Aa", "regexp": "regex", "by word": "palabra", "replace": "reemplazar", "replace all": "reemplazar todo",
+  "close": "cerrar", "current match": "coincidencia actual", "on line": "en la línea",
+  "replaced $ matches": "$ coincidencias reemplazadas", "replaced match on line $": "reemplazada en la línea $",
+  "Go to line": "Ir a línea", "go": "ir", "Completions": "Sugerencias", "Control character": "Carácter de control",
+  "$ unchanged lines": "$ líneas sin cambios", "$ more lines": "$ líneas más", "Accept": "Aceptar", "Reject": "Rechazar",
+  "Revert this chunk": "Revertir este bloque", "Folded lines": "Líneas plegadas", "Unfolded lines": "Líneas desplegadas",
+  "folded code": "código plegado", "unfold": "desplegar", "Fold line": "Plegar línea", "Unfold line": "Desplegar línea"
+});
+
 const mobileAttrs = EditorView.contentAttributes.of({
   autocapitalize: "off",
   autocorrect: "off",
@@ -105,7 +130,7 @@ function compartmentValues() {
     wrap: settings.wordWrap ? EditorView.lineWrapping : [],
     gutter: settings.lineNumbers ? [lineNumbers(), highlightActiveLineGutter()] : [],
     indent: [indentUnit.of(" ".repeat(settings.tabSize)), EditorState.tabSize.of(settings.tabSize)],
-    complete: settings.autocomplete ? autocompletion({ activateOnTyping: true, maxRenderedOptions: 40, icons: true }) : [],
+    complete: settings.autocomplete ? autocompletion({ activateOnTyping: true, activateOnTypingDelay: 120, maxRenderedOptions: 40, icons: true }) : [],
     brackets: settings.bracketClose ? closeBrackets() : [],
     lock: locked ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : []
   };
@@ -114,6 +139,7 @@ function compartmentValues() {
 function extensions(lang = []) {
   const v = compartmentValues();
   return [
+    comp.emmet.of([]),
     highlightSpecialChars(),
     history(),
     drawSelection(),
@@ -135,10 +161,11 @@ function extensions(lang = []) {
       ...historyKeymap,
       ...foldKeymap,
       ...completionKeymap,
-      indentWithTab,
+      { key: "Tab", run: (v) => COMMANDS.tab(v), shift: indentLess },
       { key: "Mod-s", run: () => { emit("save-request", { path: activePath }); return true; }, preventDefault: true }
     ]),
     theme,
+    PHRASES,
     mobileAttrs,
     comp.lang.of(lang),
     comp.wrap.of(v.wrap),
@@ -201,7 +228,9 @@ function onUpdate(update) {
   const doc = docs.get(activePath);
   if (!doc) return;
   if (update.docChanged && !suppressDirty) {
-    const dirty = update.state.doc.length !== doc.saved.length || !update.state.doc.eq(doc.saved);
+    // Si ya estaba modificado y la longitud difiere, no hace falta comparar el texto entero.
+    const lenDiff = update.state.doc.length !== doc.saved.length;
+    const dirty = lenDiff || (doc.dirty && update.state.doc.length > 200_000 ? true : !update.state.doc.eq(doc.saved));
     if (dirty !== doc.dirty) {
       doc.dirty = dirty;
       emit("dirty", { path: activePath, dirty });
@@ -254,7 +283,7 @@ export async function languageSupport(path) {
 
 /** Extensiones visuales comunes (tema + resaltado) para visores como el de diferencias. */
 export function viewerExtensions() {
-  return [theme, syntaxHighlighting(highlight, { fallback: true }), EditorView.lineWrapping, EditorState.readOnly.of(true), EditorView.editable.of(false), mobileAttrs];
+  return [theme, PHRASES, syntaxHighlighting(highlight, { fallback: true }), EditorView.lineWrapping, EditorState.readOnly.of(true), EditorView.editable.of(false), mobileAttrs];
 }
 
 /** Precarga lenguajes en segundo plano para que el primer archivo abra al instante. */
@@ -269,7 +298,18 @@ export function preloadLanguages(names) {
   idle(next);
 }
 
+async function loadEmmet(doc) {
+  const ext = await emmetFor(doc.path).catch(() => []);
+  if (!ext.length) return;
+  const current = docs.get(doc.path);
+  if (!current) return;
+  const effects = comp.emmet.reconfigure(ext);
+  if (current.path === activePath) view.dispatch({ effects });
+  else current.state = current.state.update({ effects }).state;
+}
+
 async function loadLanguage(doc) {
+  loadEmmet(doc);
   if (doc.large) return;
   const desc = findLanguage(doc.path);
   if (!desc) return;
@@ -557,6 +597,29 @@ export function insert(text, { select = false } = {}) {
   });
 }
 
+/**
+ * Inserta un bloque de código respetando la sangría del punto de inserción
+ * (código de la IA, de las herramientas…). Sustituye la selección si la hay.
+ */
+export function insertCode(code, { select = false } = {}) {
+  if (!view || !activePath) return;
+  const { state } = view;
+  const from = state.selection.main.from;
+  const line = state.doc.lineAt(from);
+  const base = line.text.match(/^[ \t]*/)[0];
+  const lines = code.replace(/\r\n/g, "\n").replace(/\n+$/, "").split("\n");
+  if (lines.length === 1) return insert(lines[0], { select });
+  const indents = lines.filter((l) => l.trim()).map((l) => l.match(/^[ \t]*/)[0].length);
+  const min = indents.length ? Math.min(...indents) : 0;
+  const body = lines.map((l, i) => {
+    const t = l.slice(Math.min(min, l.match(/^[ \t]*/)[0].length));
+    if (!t) return "";
+    return i === 0 ? (from - line.from < base.length || from === line.from ? base : "") + t : base + t;
+  });
+  if (from - line.from < base.length && from !== line.from) body[0] = body[0].slice(from - line.from);
+  insert(body.join("\n"), { select });
+}
+
 /** Inserta un par (paréntesis, llaves…) rodeando la selección. */
 export function insertPair(open, close) {
   if (!view || !activePath) return;
@@ -590,6 +653,11 @@ const COMMANDS = {
 
 export function run(name) {
   if (!view || !activePath) return false;
+  if (name === "tab") {
+    // Igual que la tecla física: acepta autocompletado, expande Emmet o sangra.
+    const ev = new KeyboardEvent("keydown", { key: "Tab", code: "Tab", keyCode: 9 });
+    if (runScopeHandlers(view, ev, "editor")) return true;
+  }
   const fn = COMMANDS[name];
   if (!fn) return false;
   fn(view);

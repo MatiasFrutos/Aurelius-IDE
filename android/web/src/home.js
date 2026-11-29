@@ -6,6 +6,7 @@ import * as tools from "./tools.js";
 import * as ai from "./ai.js";
 import { icon, fileBadge } from "./icons.js";
 import { esc, basename, dirname, timeAgo } from "./ui.js";
+import * as gitLazy from "./git-lazy.js";
 
 let root;
 const stats = new Map();
@@ -48,6 +49,7 @@ export async function render() {
           <button data-home="open">${icon("search", 20)}<span>Abrir</span></button>
           <button data-home="new-file">${icon("file-plus", 20)}<span>Archivo</span></button>
           <button data-home="files">${icon("folder-open", 20)}<span>Explorar</span></button>
+          <button data-home="git">${icon("branch", 20)}<span>Git</span></button>
           <button data-home="tools">${icon("wrench", 20)}<span>Herram.</span></button>
         </div>
       </section>
@@ -74,6 +76,7 @@ export async function render() {
             ${p === session.project ? `<span class="proj-badge">Activo</span>` : ""}
           </button>`).join("")}
           <button class="proj-card ghost" data-home="import-folder"><span class="proj-ic">${icon("sync", 20)}</span><b>Importar carpeta</b><small>Del almacenamiento</small></button>
+          <button class="proj-card ghost" data-home="clone"><span class="proj-ic">${icon("branch", 20)}</span><b>Clonar con Git</b><small>GitHub, GitLab…</small></button>
           <button class="proj-card ghost" data-home="import-zip"><span class="proj-ic">${icon("package", 20)}</span><b>Importar .zip</b><small>Proyecto comprimido</small></button>
         </div>
       </section>
@@ -96,13 +99,24 @@ export async function render() {
       <p class="home-foot">Desliza desde el borde izquierdo para abrir los archivos · <b>@</b> en la paleta para ir a un símbolo</p>
     </div>`;
 
+  // Rama de Git del proyecto activo.
+  gitLazy.summary().then((sum) => {
+    if (!sum || my !== renderToken) return;
+    const sub = root.querySelector(".hero-sub");
+    if (sub && !sub.querySelector(".hero-branch")) sub.insertAdjacentHTML("beforeend", ` <span class="hero-branch">${icon("branch", 12)}${esc(sum.branch)}</span>`);
+  }).catch(() => {});
+
   // Estadísticas de cada proyecto, en segundo plano.
   for (const p of projects) {
     const fill = (st) => {
       if (my !== renderToken) return;
       for (const el of root.querySelectorAll(`[data-stat="${CSS.escape(p)}"]`)) {
         const text = `${st.files} archivo${st.files === 1 ? "" : "s"} · ${size(st.bytes)}${st.mtime ? ` · ${timeAgo(st.mtime)}` : ""}`;
-        el.textContent = el.classList.contains("hero-sub") ? `Proyecto activo · ${text}` : text;
+        if (el.classList.contains("hero-sub")) {
+          const branch = el.querySelector(".hero-branch");
+          el.textContent = `Proyecto activo · ${text}`;
+          if (branch) el.append(" ", branch);
+        } else el.textContent = text;
       }
     };
     if (stats.has(p)) fill(stats.get(p));

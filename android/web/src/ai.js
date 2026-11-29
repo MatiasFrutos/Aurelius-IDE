@@ -5,6 +5,7 @@ import { session } from "./store.js";
 import * as editor from "./editor.js";
 import { render as renderMd } from "./markdown.js";
 import { showDiff } from "./diff.js";
+import { REPORT_EMAIL } from "./config.js";
 import { icon } from "./icons.js";
 import { $, esc, toast, sheet, dialog, prompt, confirm, basename, joinPath, timeAgo } from "./ui.js";
 
@@ -128,6 +129,8 @@ async function onClick(e) {
     ctx.classList.toggle("on");
     return;
   }
+  const msgAct = e.target.closest("[data-msg-act]");
+  if (msgAct) return messageAction(msgAct.dataset.msgAct, Number(msgAct.dataset.i));
   const link = e.target.closest("[data-href]");
   if (link) { e.preventDefault(); return call("app.open", { url: link.dataset.href }); }
   const codeAct = e.target.closest("[data-code-act]");
@@ -239,10 +242,40 @@ function messageHtml(m, i, offset) {
   if (m.role === "user") {
     return `<div class="msg user"><div class="bubble">${esc(m.display || m.content)}${m.ctxLabel ? `<span class="msg-ctx">${icon("file", 12)}${esc(m.ctxLabel)}</span>` : ""}</div></div>`;
   }
+  if (m.reported) {
+    return `<div class="msg assistant" data-i="${i}"><div class="msg-note reported">${icon("info", 14)} Respuesta ocultada (reportada: ${esc(m.reported)}).</div></div>`;
+  }
   const { html } = renderMd(m.content, { blockOffset: offset });
+  const done = m.content && !m.error && !(streaming && i === chat.messages.length - 1);
   return `<div class="msg assistant" data-i="${i}"><div class="md">${html || (m.error ? "" : '<span class="typing"><i></i><i></i><i></i></span>')}</div>
     ${m.error ? `<div class="msg-error">${icon("info", 14)} ${esc(m.error)} <button class="btn small ghost" data-retry>Reintentar</button></div>` : ""}
-    ${m.note ? `<div class="msg-note">${esc(m.note)}</div>` : ""}</div>`;
+    ${m.note ? `<div class="msg-note">${esc(m.note)}</div>` : ""}
+    ${done ? `<div class="msg-actions"><button data-msg-act="copy" data-i="${i}">${icon("copy", 13)}Copiar</button><button data-msg-act="report" data-i="${i}">${icon("info", 13)}Reportar</button></div>` : ""}</div>`;
+}
+
+async function messageAction(act, i) {
+  const m = chat?.messages[i];
+  if (!m) return;
+  if (act === "copy") {
+    await call("clipboard.set", { text: m.content });
+    return toast("Respuesta copiada");
+  }
+  if (act === "report") {
+    const reason = await sheet({
+      title: "Reportar respuesta",
+      subtitle: "Se ocultará en este dispositivo",
+      items: ["Ofensiva o inapropiada", "Peligrosa o dañina", "Información falsa", "Otro motivo"].map((r) => ({ label: r, value: r, icon: "info" }))
+    });
+    if (!reason) return;
+    m.reported = reason;
+    persist();
+    renderChat();
+    toast("Gracias. La respuesta se ocultó.");
+    if (REPORT_EMAIL) {
+      const body = `Motivo: ${reason}\nProveedor: ${providerSummary()}\n\n${m.content.slice(0, 1500)}`;
+      call("app.open", { url: `mailto:${REPORT_EMAIL}?subject=${encodeURIComponent("Reporte de respuesta de IA · Aurelius IDE")}&body=${encodeURIComponent(body)}` });
+    }
+  }
 }
 
 function allBlocks() {
@@ -282,13 +315,13 @@ async function codeAction(act, index) {
   }
   if (!editor.active()) return toast("Abre un archivo primero");
   if (act === "insert") {
-    editor.insert(code);
+    editor.insertCode(code);
     document.dispatchEvent(new CustomEvent("aurelius:show-editor"));
     return toast("Insertado en el cursor");
   }
   if (act === "replace") {
     if (editor.selection()) {
-      editor.insert(code, { select: true });
+      editor.insertCode(code, { select: true });
       document.dispatchEvent(new CustomEvent("aurelius:show-editor"));
       return toast("Selección reemplazada · deshacer con ↶");
     }
@@ -493,6 +526,42 @@ function openaiRequest(p, messages) {
       return choice?.delta?.content || "";
     }
   };
+}
+
+/**
+ * Respuesta completa a un único prompt, sin tocar el chat (mensajes de commit, explicaciones de errores…).
+ * Usa el mismo proveedor y modelo configurados.
+ */
+export async function generate(prompt, { system = SYSTEM } = {}) {
+  const p = pconf();
+  if (p.key && !p.apiKey) { editProvider(); throw new Error("Configura la clave de API de la IA"); }
+  if (!p.baseUrl || !p.model) { editProvider(); throw new Error("Configura el proveedor de IA"); }
+  const messages = [{ role: "user", content: prompt }];
+  const req = p.protocol === "anthropic" ? anthropicRequest(p, messages) : openaiRequest(p, messages);
+  if (p.protocol === "anthropic") req.body.system = system;
+  else req.body.messages[0] = { role: "system", content: system };
+  const reply = { role: "assistant", content: "" };
+  let status = 0, raw = "", buf = "";
+  const h = httpStream({
+    url: req.url, headers: req.headers, body: JSON.stringify(req.body),
+    onStatus: (st) => { status = st; },
+    onData: (chunk) => {
+      if (status >= 400) { raw += chunk; return; }
+      buf += chunk;
+      let idx;
+      while ((idx = buf.search(/\r?\n\r?\n/)) >= 0) {
+        const evt = buf.slice(0, idx);
+        buf = buf.slice(idx).replace(/^\r?\n\r?\n/, "");
+        reply.content += req.parse(evt, reply) || "";
+      }
+    }
+  });
+  await h.done;
+  if (buf.trim() && status < 400) reply.content += req.parse(buf, reply) || "";
+  if (status >= 400) throw new Error(apiError(status, raw));
+  if (reply.error) throw new Error(reply.error);
+  if (!reply.content.trim()) throw new Error("La IA no devolvió texto");
+  return reply.content;
 }
 
 /** Envía una pregunta desde fuera (p. ej. menú "Preguntar a la IA sobre la selección"). */
