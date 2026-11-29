@@ -1,4 +1,5 @@
 // Vista previa y ejecución: HTML en vivo (origen aislado), Markdown y JavaScript con consola.
+import { locale } from "./i18n.js";
 import { isNative } from "./native.js";
 import * as editor from "./editor.js";
 import { render as renderMd } from "./markdown.js";
@@ -102,7 +103,7 @@ async function reload() {
     frame.setAttribute("sandbox", "allow-scripts allow-modals");
     const isModule = /^\s*(import|export)\s/m.test(text) || path.endsWith(".mjs");
     frame.srcdoc = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:14px system-ui;color:#ccc;background:#111;margin:12px}</style>${consoleShim()}<script${isModule ? ' type="module"' : ""}>\n${text.replace(/<\/script/gi, "<\\/script")}\n<\/script>`;
-    logs.push({ level: "info", text: `▶ ${basename(path)} — ${new Date().toLocaleTimeString("es")}` });
+    logs.push({ level: "info", text: `▶ ${basename(path)} — ${new Date().toLocaleTimeString(locale())}` });
     renderLogs();
   } else {
     frameBox.innerHTML = `<div class="pv-empty"><p>Vista previa no disponible.</p></div>`;

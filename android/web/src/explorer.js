@@ -5,6 +5,7 @@ import * as editor from "./editor.js";
 import { icon, fileBadge } from "./icons.js";
 import { $, esc, sheet, prompt, confirm, toast, onLongPress, basename, dirname, joinPath } from "./ui.js";
 import { TEMPLATES } from "./templates.js";
+import { t } from "./i18n.js";
 
 export const events = new EventTarget();
 const emit = (type, detail) => events.dispatchEvent(new CustomEvent(type, { detail }));
@@ -84,7 +85,7 @@ export async function setProject(name) {
 async function projectPicker() {
   await loadProjects();
   const items = [
-    ...projects.map((p) => ({ label: p, value: { open: p }, icon: "folder", active: p === session.project })),
+    ...projects.map((p) => ({ label: p, raw: true, value: { open: p }, icon: "folder", active: p === session.project })),
     "-",
     { label: "Nuevo proyecto", icon: "plus", value: { act: "new" } },
     { label: "Importar carpeta del dispositivo", icon: "sync", value: { act: "import-folder" }, hint: "Copia la carpeta y la mantiene vinculada" },
@@ -163,7 +164,7 @@ async function projectMenu() {
     { label: "Renombrar proyecto", icon: "pencil", value: "rename" },
     { label: "Eliminar proyecto", icon: "trash", value: "delete", danger: true }
   ];
-  const act = await sheet({ title: p, subtitle: "Proyecto", items });
+  const act = await sheet({ title: p, subtitle: t("Proyecto"), items, rawTitle: true });
   try {
     if (act === "git") return emit("git");
     if (act === "import-files") {
@@ -311,7 +312,7 @@ async function itemMenu(row) {
         { label: "Guardar copia en el dispositivo…", icon: "upload", value: "export" },
         { label: "Eliminar", icon: "trash", value: "delete", danger: true }
       ];
-  const act = await sheet({ title: basename(path), subtitle: dirname(path), items });
+  const act = await sheet({ title: basename(path), subtitle: dirname(path), items, rawTitle: true });
   if (!act) return;
   try {
     switch (act) {
@@ -334,7 +335,7 @@ async function itemMenu(row) {
       case "copy-path": await call("clipboard.set", { text: path }); return toast("Ruta copiada");
       case "share": {
         const text = editor.textOf(path) ?? (await fs.read(path)).text;
-        return call("app.share", { title: basename(path), text });
+        return call("app.share", { title: basename(path), text, chooser: t("Compartir") });
       }
       case "export": await editor.save(path, { quiet: true }); if (await call("export.file", { path, name: basename(path) })) toast("Archivo guardado"); return;
       case "zip": if (await call("export.zip", { path, name: basename(path) })) toast("Carpeta exportada"); return;

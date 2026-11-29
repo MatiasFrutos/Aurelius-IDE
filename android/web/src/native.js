@@ -196,6 +196,15 @@ async function mockCall(method, a = {}) {
       return { files: keys.length, dirs: 0, bytes: keys.reduce((t, k) => t + mock.files[k].length, 0), mtime: Date.now() };
     }
     case "app.keepAwake": case "app.fullscreen": case "app.theme": case "app.haptic": return true;
+    case "export.text": {
+      const url = URL.createObjectURL(new Blob([a.text], { type: a.mime || "application/json" }));
+      const link = Object.assign(document.createElement("a"), { href: url, download: a.name || "aurelius.json" });
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return true;
+    }
     case "import.files": case "import.folder": case "import.zip": case "export.zip": case "export.file": case "export.folder":
       throw new Error("Disponible solo en Android");
     default: return null;

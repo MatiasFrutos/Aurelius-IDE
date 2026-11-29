@@ -1,5 +1,6 @@
 // Caja de herramientas para desarrolladores: funcionan sin conexión y se integran con el editor
 // (usar la selección como entrada, insertar o reemplazar con el resultado).
+import { locale, t as tt, tr } from "./i18n.js";
 import * as editor from "./editor.js";
 import { call, httpStream } from "./native.js";
 import { showDiff } from "./diff.js";
@@ -164,8 +165,6 @@ function mdTable(rows) {
 }
 
 /* Cron: explicación en español y próximas ejecuciones. */
-const DOW = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
-const MON = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const CRON_ALIAS = { "@yearly": "0 0 1 1 *", "@annually": "0 0 1 1 *", "@monthly": "0 0 1 * *", "@weekly": "0 0 * * 0", "@daily": "0 0 * * *", "@midnight": "0 0 * * *", "@hourly": "0 * * * *" };
 
 function cronField(expr, min, max, names) {
@@ -197,17 +196,21 @@ function cronParse(src) {
 
 function cronDescribe(c) {
   const [mi, h, dom, mon, dow] = c.raw;
-  const list = (set, fmt) => [...set].sort((a, b) => a - b).map(fmt).join(", ");
+  const L = locale();
+  const dayName = (d) => new Date(2023, 0, 1 + d).toLocaleDateString(L, { weekday: "long" }); // 1/1/2023 fue domingo
+  const monthName = (m) => new Date(2023, m - 1, 1).toLocaleDateString(L, { month: "long" });
+  const list = (set, fmt) => new Intl.ListFormat(L, { type: "conjunction" }).format([...set].sort((a, b) => a - b).map(fmt));
+  const hhmm = (hh, mm) => `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
   let when;
-  if (mi === "*" && h === "*") when = "cada minuto";
-  else if (mi.startsWith("*/") && h === "*") when = `cada ${mi.slice(2)} minutos`;
-  else if (h === "*") when = `en el minuto ${list(c.min, String)} de cada hora`;
-  else if (h.startsWith("*/")) when = `cada ${h.slice(2)} horas, en el minuto ${list(c.min, String)}`;
-  else when = `a las ${[...c.hour].sort((a, b) => a - b).flatMap((hh) => [...c.min].sort((a, b) => a - b).map((mm) => `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`)).slice(0, 12).join(", ")}`;
+  if (mi === "*" && h === "*") when = tt("cada minuto");
+  else if (mi.startsWith("*/") && h === "*") when = tt("cada {0} minutos", mi.slice(2));
+  else if (h === "*") when = tt("en el minuto {0} de cada hora", list(c.min, String));
+  else if (h.startsWith("*/")) when = tt("cada {0} horas, en el minuto {1}", h.slice(2), list(c.min, String));
+  else when = tt("a las {0}", [...c.hour].sort((a, b) => a - b).flatMap((hh) => [...c.min].sort((a, b) => a - b).map((mm) => hhmm(hh, mm))).slice(0, 12).join(", "));
   const parts = [when];
-  if (dom !== "*") parts.push(`el día ${list(c.dom, String)} del mes`);
-  if (dow !== "*") parts.push(`${dom !== "*" ? "o" : "los"} ${list(c.dow, (d) => DOW[d])}`);
-  if (mon !== "*") parts.push(`en ${list(c.mon, (m) => MON[m - 1])}`);
+  if (dom !== "*") parts.push(tt("el día {0} del mes", list(c.dom, String)));
+  if (dow !== "*") parts.push(dom !== "*" ? tt("o los {0}", list(c.dow, dayName)) : tt("los {0}", list(c.dow, dayName)));
+  if (mon !== "*") parts.push(tt("en {0}", list(c.mon, monthName)));
   return parts.join(", ");
 }
 
@@ -239,7 +242,7 @@ const TOOLS = [
   { id: "base64", name: "Base64", icon: "package", desc: "Codificar y decodificar (UTF-8)", actions: [["Codificar", b64encode], ["Decodificar", b64decode], ["URL-safe", (t) => b64encode(t).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")]] },
   { id: "url", name: "URL", icon: "link", desc: "Codificar, decodificar y analizar", actions: [
     ["Codificar", encodeURIComponent], ["Decodificar", decodeURIComponent],
-    ["Analizar", (t) => { const u = new URL(t.trim()); const q = [...u.searchParams].map(([k, v]) => `  ${k} = ${v}`).join("\n"); return `protocolo: ${u.protocol}\nhost:      ${u.host}\nruta:      ${u.pathname}\nhash:      ${u.hash || "—"}\nparámetros:\n${q || "  —"}`; }]
+    ["Analizar", (t) => { const u = new URL(t.trim()); const q = [...u.searchParams].map(([k, v]) => `  ${k} = ${v}`).join("\n"); return `${tt("protocolo")}: ${u.protocol}\nhost: ${u.host}\n${tt("ruta")}: ${u.pathname}\nhash: ${u.hash || "—"}\n${tt("parámetros")}:\n${q || "  —"}`; }]
   ] },
   { id: "hash", name: "Hash", icon: "hash", desc: "SHA-256, SHA-512, SHA-1, MD5", actions: [
     ["SHA-256", (t) => sha("SHA-256", t)], ["SHA-512", (t) => sha("SHA-512", t)], ["SHA-1", (t) => sha("SHA-1", t)], ["MD5", md5]
@@ -250,8 +253,8 @@ const TOOLS = [
       if (!p) throw new Error("No parece un JWT (cabecera.payload.firma)");
       const header = JSON.parse(b64decode(h));
       const payload = JSON.parse(b64decode(p));
-      const dates = ["exp", "iat", "nbf"].filter((k) => payload[k]).map((k) => `// ${k}: ${new Date(payload[k] * 1000).toLocaleString("es")}${k === "exp" ? (payload.exp * 1000 < Date.now() ? " (CADUCADO)" : " (vigente)") : ""}`).join("\n");
-      return `// Cabecera\n${JSON.stringify(header, null, 2)}\n\n// Payload\n${JSON.stringify(payload, null, 2)}${dates ? `\n\n${dates}` : ""}\n\n// La firma no se verifica.`;
+      const dates = ["exp", "iat", "nbf"].filter((k) => payload[k]).map((k) => `// ${k}: ${new Date(payload[k] * 1000).toLocaleString(locale())}${k === "exp" ? (payload.exp * 1000 < Date.now() ? ` ${tt("(CADUCADO)")}` : ` ${tt("(vigente)")}`) : ""}`).join("\n");
+      return `// ${tt("Cabecera")}\n${JSON.stringify(header, null, 2)}\n\n// Payload\n${JSON.stringify(payload, null, 2)}${dates ? `\n\n${dates}` : ""}\n\n// ${tt("La firma no se verifica.")}`;
     }]
   ] },
   { id: "case", name: "Mayúsculas y casos", icon: "type", desc: "camelCase, snake_case, kebab…", actions: [
@@ -269,7 +272,7 @@ const TOOLS = [
     ["Invertir", (t) => lines(t).reverse().join("\n")],
     ["Numerar", (t) => lines(t).map((l, i) => `${i + 1}. ${l}`).join("\n")],
     ["Recortar", (t) => lines(t).map((l) => l.trim()).filter((l, i, a) => l || (a[i - 1] ?? "") !== "").join("\n")],
-    ["Estadísticas", (t) => `caracteres: ${t.length}\nsin espacios: ${t.replace(/\s/g, "").length}\npalabras: ${(t.match(/\S+/g) || []).length}\nlíneas: ${lines(t).length}\nbytes (UTF-8): ${enc.encode(t).length}\nlectura: ~${Math.max(1, Math.round((t.match(/\S+/g) || []).length / 220))} min`]
+    ["Estadísticas", (t) => [[tt("caracteres"), t.length], [tt("sin espacios"), t.replace(/\s/g, "").length], [tt("palabras"), (t.match(/\S+/g) || []).length], [tt("líneas"), lines(t).length], [tt("bytes (UTF-8)"), enc.encode(t).length], [tt("lectura"), `~${Math.max(1, Math.round((t.match(/\S+/g) || []).length / 220))} min`]].map(([k, v]) => `${k}: ${v}`).join("\n")]
   ] },
   { id: "html", name: "Escapar", icon: "xml", desc: "HTML, JSON string y regex", actions: [
     ["HTML", (t) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]))],
@@ -440,7 +443,7 @@ function transformTool(body, tool) {
   body.innerHTML = `
     ${inputBox("Escribe o pega el texto…")}
     <div class="tool-actions">${tool.actions.map(([label], i) => `<button class="btn small ${i === 0 ? "primary" : ""}" data-run="${i}">${esc(label)}</button>`).join("")}</div>
-    <div class="tool-out"><pre class="tool-result mono"></pre>${ioButtons()}</div>`;
+    <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>`;
   const ta = $("textarea", body);
   const out = $(".tool-result", body);
   let result = "";
@@ -453,11 +456,11 @@ function transformTool(body, tool) {
     try {
       result = String(await tool.actions[Number(btn.dataset.run)][1](ta.value));
       out.classList.remove("err");
-      out.textContent = result || "(vacío)";
+      out.textContent = result || tt("(vacío)");
     } catch (err) {
       result = "";
       out.classList.add("err");
-      out.textContent = err.message || String(err);
+      out.textContent = tr(err.message || String(err));
     }
   });
 }
@@ -471,9 +474,9 @@ const CUSTOM = {
     const pat = $(".rx-pattern", body), flags = $(".rx-flags", body), ta = $("textarea", body);
     const res = $(".rx-result", body), groups = $(".rx-groups", body);
     const run = () => {
-      if (!pat.value) { res.textContent = ""; groups.textContent = "Escribe un patrón."; return; }
+      if (!pat.value) { res.textContent = ""; groups.textContent = tt("Escribe un patrón."); return; }
       let re;
-      try { re = new RegExp(pat.value, flags.value.includes("g") ? flags.value : flags.value + "g"); } catch (e) { groups.textContent = e.message; groups.classList.add("err"); res.textContent = ""; return; }
+      try { re = new RegExp(pat.value, flags.value.includes("g") ? flags.value : flags.value + "g"); } catch (e) { groups.textContent = tr(e.message); groups.classList.add("err"); res.textContent = ""; return; }
       groups.classList.remove("err");
       const text = ta.value;
       let html = "", last = 0, n = 0;
@@ -486,7 +489,7 @@ const CUSTOM = {
         n++;
       }
       res.innerHTML = html + esc(text.slice(last));
-      groups.textContent = n ? `${n} coincidencia${n === 1 ? "" : "s"}\n\n${info.join("\n")}` : "Sin coincidencias.";
+      groups.textContent = n ? `${n === 1 ? tt("1 coincidencia") : tt("{0} coincidencias", n)}\n\n${info.join("\n")}` : tt("Sin coincidencias.");
     };
     for (const el of [pat, flags, ta]) el.addEventListener("input", run);
     wireInput(body, run);
@@ -540,8 +543,9 @@ const CUSTOM = {
       if (!v || Number.isNaN(d.getTime())) { $(".time-values", body).innerHTML = `<p class="muted">Introduce un timestamp o una fecha.</p>`; return; }
       const rel = Math.round((d - Date.now()) / 1000);
       const abs = Math.abs(rel);
-      const relTxt = abs < 60 ? `${abs} s` : abs < 3600 ? `${Math.round(abs / 60)} min` : abs < 86400 ? `${Math.round(abs / 3600)} h` : `${Math.round(abs / 86400)} días`;
-      $(".time-values", body).innerHTML = [["Unix (s)", Math.floor(d / 1000)], ["Unix (ms)", d.getTime()], ["ISO 8601", d.toISOString()], ["Local", d.toLocaleString("es")], ["UTC", d.toUTCString()], ["Relativo", rel >= 0 ? `dentro de ${relTxt}` : `hace ${relTxt}`]]
+      const rtf = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" });
+      const relTxt = abs < 60 ? rtf.format(rel, "second") : abs < 3600 ? rtf.format(Math.round(rel / 60), "minute") : abs < 86400 ? rtf.format(Math.round(rel / 3600), "hour") : rtf.format(Math.round(rel / 86400), "day");
+      $(".time-values", body).innerHTML = [["Unix (s)", Math.floor(d / 1000)], ["Unix (ms)", d.getTime()], ["ISO 8601", d.toISOString()], ["Local", d.toLocaleString(locale())], ["UTC", d.toUTCString()], ["Relativo", relTxt]]
         .map(([k, val]) => `<button class="kv" data-copy="${esc(String(val))}"><span>${k}</span><code>${esc(String(val))}</code>${icon("copy", 14)}</button>`).join("");
     };
     input.addEventListener("input", run);
@@ -570,7 +574,7 @@ const CUSTOM = {
       </details>
       <div class="tool-actions"><button class="btn small primary" data-send>${icon("send", 15)} Enviar</button><button class="btn small" data-curl>Copiar como cURL</button></div>
       <div class="http-meta"></div>
-      <div class="tool-out"><pre class="tool-result mono"></pre>${ioButtons()}</div>`;
+      <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>`;
     let result = "";
     const val = (sel) => $(sel, body).value;
     const headersObj = () => Object.fromEntries(val(".http-headers").split("\n").map((l) => l.trim()).filter((l) => l.includes(":")).map((l) => [l.slice(0, l.indexOf(":")).trim(), l.slice(l.indexOf(":") + 1).trim()]));
@@ -607,11 +611,11 @@ const CUSTOM = {
         result = pretty;
         const cls = status < 300 ? "ok" : status < 400 ? "warn" : "bad";
         meta.innerHTML = `<span class="http-status ${cls}">${status}</span><span>${ms} ms</span><span>${(new TextEncoder().encode(text).length / 1024).toFixed(1)} KB</span><details><summary>${Object.keys(headers).length} cabeceras</summary><pre class="mono">${esc(Object.entries(headers).map(([k, v]) => `${k}: ${v}`).join("\n"))}</pre></details>`;
-        out.textContent = pretty || "(sin cuerpo)";
+        out.textContent = pretty || tt("(sin cuerpo)");
       } catch (err) {
         result = "";
         out.classList.add("err");
-        out.textContent = err.message === "abortado" ? "Cancelado." : `Error: ${err.message}`;
+        out.textContent = err.message === "abortado" ? tt("Cancelado.") : tt("Error: {0}", tr(err.message));
         meta.innerHTML = "";
       } finally {
         current = null;
@@ -632,9 +636,9 @@ const CUSTOM = {
         const c = cronParse(input.value);
         const next = cronNext(c);
         out.innerHTML = `<p class="cron-desc">${esc(cronDescribe(c).replace(/^./, (x) => x.toUpperCase()))}.</p>
-          <div class="color-values">${next.map((d) => `<div class="kv"><span>${esc(d.toLocaleDateString("es", { weekday: "short", day: "numeric", month: "short" }))}</span><code>${esc(d.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }))}</code></div>`).join("") || `<p class="muted">No se ejecuta en el próximo año.</p>`}</div>`;
+          <div class="color-values">${next.map((d) => `<div class="kv"><span>${esc(d.toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" }))}</span><code>${esc(d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }))}</code></div>`).join("") || `<p class="muted">No se ejecuta en el próximo año.</p>`}</div>`;
       } catch (err) {
-        out.innerHTML = `<p class="tool-result err">${esc(err.message)}</p>`;
+        out.innerHTML = `<p class="tool-result err">${esc(tr(err.message))}</p>`;
       }
     };
     input.addEventListener("input", run);
@@ -682,7 +686,7 @@ const CUSTOM = {
       <div class="seg small grad-type"><button data-gt="linear" class="on">Lineal</button><button data-gt="radial">Radial</button><button data-gt="conic">Cónico</button></div>
       <div class="grad-stops">${["#38bdf8", "#a78bfa", "#f472b6"].map((c, i) => `<label class="grad-stop"><input type="color" value="${c}" data-stop="${i}"/><input type="checkbox" ${i < 2 ? "checked disabled" : ""} data-use="${i}"/></label>`).join("")}</div>
       <label class="set-row"><span><b>Ángulo</b></span><input type="range" min="0" max="360" value="135" class="grad-angle"/><output class="mono">135°</output></label>
-      <div class="tool-out"><pre class="tool-result mono"></pre>${ioButtons()}</div>`;
+      <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>`;
     let type = "linear", result = "";
     const run = () => {
       const stops = [...body.querySelectorAll("[data-stop]")].filter((el, i) => body.querySelector(`[data-use="${i}"]`).checked).map((el) => el.value);
@@ -731,7 +735,7 @@ const CUSTOM = {
         <div class="seg multi">${[["a", "a-z"], ["A", "A-Z"], ["9", "0-9"], ["#", "!@#"]].map(([k, l]) => `<button class="on" data-set="${k}">${l}</button>`).join("")}</div>
       </div>
       <div class="tool-actions"><button class="btn small primary" data-gen>Generar</button></div>
-      <div class="tool-out"><pre class="tool-result mono"></pre>${ioButtons()}</div>`;
+      <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>`;
     let result = "";
     const gen = () => {
       const len = Number($(".pw-len", body).value);
@@ -769,7 +773,7 @@ function generator(body, label, def, fn) {
   body.innerHTML = `
     <div class="gen-opts"><label class="set-row"><span><b>${label}</b></span><input type="range" min="1" max="20" value="${def}" class="gen-n"/><output class="mono">${def}</output></label></div>
     <div class="tool-actions"><button class="btn small primary" data-gen>Generar</button></div>
-    <div class="tool-out"><pre class="tool-result mono"></pre>${ioButtons()}</div>`;
+    <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>`;
   let result = "";
   const gen = () => {
     const n = Number($(".gen-n", body).value);

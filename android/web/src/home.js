@@ -7,6 +7,7 @@ import * as ai from "./ai.js";
 import { icon, fileBadge } from "./icons.js";
 import { esc, basename, dirname, timeAgo } from "./ui.js";
 import * as gitLazy from "./git-lazy.js";
+import { t } from "./i18n.js";
 
 let root;
 const stats = new Map();
@@ -111,7 +112,7 @@ export async function render() {
     const fill = (st) => {
       if (my !== renderToken) return;
       for (const el of root.querySelectorAll(`[data-stat="${CSS.escape(p)}"]`)) {
-        const text = `${st.files} archivo${st.files === 1 ? "" : "s"} · ${size(st.bytes)}${st.mtime ? ` · ${timeAgo(st.mtime)}` : ""}`;
+        const text = `${st.files === 1 ? t("1 archivo") : t("{0} archivos", st.files)} · ${size(st.bytes)}${st.mtime ? ` · ${timeAgo(st.mtime)}` : ""}`;
         if (el.classList.contains("hero-sub")) {
           const branch = el.querySelector(".hero-branch");
           el.textContent = `Proyecto activo · ${text}`;

@@ -17,8 +17,10 @@ import * as tools from "./tools.js";
 import * as history from "./history.js";
 import * as gitView from "./git-lazy.js";
 import { canFormat, format } from "./format.js";
+import * as i18n from "./i18n.js";
+import * as backup from "./backup.js";
 import { icon, fileBadge } from "./icons.js";
-import { WELCOME_PROJECT, WELCOME_FILES } from "./welcome.js";
+import { WELCOME_PROJECT, WELCOME_FILES, WELCOME_README_EN } from "./welcome.js";
 import { $, $$, esc, toast, sheet, confirm, popLayer, basename, dirname, joinPath, prompt } from "./ui.js";
 
 const VIEWS = {
@@ -301,7 +303,7 @@ async function moreMenu() {
     { label: settings.wordWrap ? "Desactivar ajuste de línea" : "Activar ajuste de línea", icon: "wrap", value: "wrap" },
     { label: "Ajustes", icon: "settings", value: "settings" }
   ];
-  const act = await sheet({ title: path ? basename(path) : "Aurelius IDE", subtitle: path ? dirname(path) : "", items });
+  const act = await sheet({ title: path ? basename(path) : "Aurelius IDE", subtitle: path ? dirname(path) : "", items, rawTitle: Boolean(path) });
   switch (act) {
     case "find": editor.focus(); editor.run("find"); break;
     case "goto": gotoLine(); break;
@@ -321,6 +323,14 @@ async function moreMenu() {
     case "settings": showView("settings"); break;
     default: break;
   }
+}
+
+async function pickLanguage() {
+  const code = await sheet({
+    title: i18n.t("Idioma de la interfaz"),
+    items: i18n.LANGS.map((l) => ({ label: l.name, value: l.code, icon: "globe", active: l.code === i18n.current() }))
+  });
+  if (code && code !== i18n.current()) i18n.setLanguage(code);
 }
 
 async function formatCurrent() {
@@ -372,6 +382,11 @@ function renderSettings() {
   const nfo = info();
   el.innerHTML = `
     <div class="settings">
+      <h3>Idioma</h3>
+      <div class="set-card">
+        <button class="set-row link" data-set-act="lang"><span><b>Idioma de la interfaz</b><small data-no-i18n>${esc(i18n.info().name)}</small></span>${icon("chevron-right", 18)}</button>
+      </div>
+
       <h3>Apariencia</h3>
       <div class="set-card">
         <div class="set-row col">
@@ -419,6 +434,12 @@ function renderSettings() {
         <button class="set-row link" data-set-act="ai-key"><span><b>Clave de API, URL y modelo</b><small>Se guardan solo en este dispositivo</small></span>${icon("chevron-right", 18)}</button>
       </div>
 
+      <h3>Copia de seguridad</h3>
+      <div class="set-card">
+        <button class="set-row link" data-set-act="export"><span><b>Exportar configuración</b><small>Ajustes, idioma, IA, Git y más en un archivo .json</small></span>${icon("download", 18)}</button>
+        <button class="set-row link" data-set-act="import"><span><b>Importar configuración</b><small>Restaura un archivo exportado en este u otro dispositivo</small></span>${icon("upload", 18)}</button>
+      </div>
+
       <h3>Datos</h3>
       <div class="set-card">
         <button class="set-row link" data-set-act="reset"><span><b>Restablecer ajustes</b><small>No borra tus proyectos</small></span>${icon("reload", 18)}</button>
@@ -448,6 +469,9 @@ function wireSettings() {
       renderSettings();
     } else if (t.dataset.setAct === "ai-provider") { await ai.providerMenu(); renderSettings(); }
     else if (t.dataset.setAct === "ai-key") { await ai.editProvider(); renderSettings(); }
+    else if (t.dataset.setAct === "lang") pickLanguage();
+    else if (t.dataset.setAct === "export") backup.exportConfig();
+    else if (t.dataset.setAct === "import") backup.importConfig();
     else if (t.dataset.setAct === "reset") {
       if (!await confirm("Restablecer ajustes", "Se volverá a la configuración por defecto.")) return;
       for (const [k, v] of Object.entries(DEFAULT_SETTINGS)) setSetting(k, v);
@@ -529,7 +553,10 @@ function registerCommands() {
     { label: "Seleccionar todo", icon: "select", run: () => editor.run("selectAll"), when: hasDoc },
     { label: "Ampliar selección", icon: "select", run: () => editor.run("selectParentSyntax"), when: hasDoc },
     { label: "Actualizar explorador", icon: "refresh", run: () => explorer.refresh() },
-    { label: "Ajustes", icon: "settings", run: () => showView("settings") }
+    { label: "Ajustes", icon: "settings", run: () => showView("settings") },
+    { label: "Idioma de la interfaz", icon: "globe", keywords: "language idioma langue sprache lingua", run: pickLanguage },
+    { label: "Exportar configuración", icon: "download", keywords: "backup export", run: () => backup.exportConfig() },
+    { label: "Importar configuración", icon: "upload", keywords: "backup import restore", run: () => backup.importConfig() }
   ]);
   palette.setFilesProvider(() => explorer.allFiles());
 }
@@ -538,14 +565,22 @@ function registerCommands() {
 /* Primer arranque y archivos recibidos                                */
 /* ------------------------------------------------------------------ */
 
+/** Nombre de carpeta del proyecto de bienvenida en el idioma actual (sin caracteres no válidos). */
+function welcomeName() {
+  return i18n.t(WELCOME_PROJECT).replace(/[\\/:*?"<>|]/g, "-").trim() || WELCOME_PROJECT;
+}
+
 async function firstRun() {
   const projects = await explorer.loadProjects();
   if (projects.length) {
     if (!session.project || !projects.includes(session.project)) session.project = projects[0];
     return false;
   }
-  for (const [rel, text] of Object.entries(WELCOME_FILES)) await fs.write(joinPath(WELCOME_PROJECT, rel), text);
-  session.project = WELCOME_PROJECT;
+  const name = welcomeName();
+  for (const [rel, text] of Object.entries(WELCOME_FILES)) {
+    await fs.write(joinPath(name, rel), rel === "README.md" && i18n.current() !== "es" ? WELCOME_README_EN : text);
+  }
+  session.project = name;
   session.tabs = [];
   saveSession(true);
   return true;
@@ -567,6 +602,7 @@ async function receive(payload) {
 /* ------------------------------------------------------------------ */
 
 async function boot() {
+  await i18n.init();
   shell();
   applyTheme();
   onSettings((key) => {
@@ -676,7 +712,7 @@ async function boot() {
   const created = await firstRun();
   await explorer.setProject(session.project);
   await editor.restore();
-  if (created) await openFile(joinPath(WELCOME_PROJECT, "README.md"));
+  if (created) await openFile(joinPath(welcomeName(), "README.md"));
   renderTabs();
   renderEmpty();
   const startView = ["editor", "search", "terminal", "ai", "home", "tools", "git"].includes(session.view) ? session.view : "home";

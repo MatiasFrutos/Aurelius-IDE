@@ -2,6 +2,13 @@
 
 Historial de cambios de Aurelius IDE (movido desde el README).
 
+## Android 1.3 — 12 idiomas y copia de seguridad de la configuración
+
+- **12 idiomas**: español, inglés, portugués (Brasil), francés, alemán, italiano, polaco, turco, ruso, chino simplificado, japonés y coreano. Detección del idioma del sistema y selector en *Ajustes → Idioma*. Traducción al vuelo de toda la interfaz sin tocar el contenido del usuario; frases internas del editor, fechas, cron y prompts de la IA localizados.
+- **Exportar e importar la configuración** (*Ajustes → Copia de seguridad*): ajustes, idioma, IA, Git, conversaciones e historiales en un `.json`, por archivo, compartir o portapapeles. Claves y tokens solo si se marcan; al importar se conservan las claves locales.
+- Herramientas de traducción (`i18n-extract`, `i18n-check`, recorrido de cobertura) y CI que falla si quedan textos sin traducir.
+- Plurales sin sufijos españoles sueltos; nombres de proyectos, ramas y conversaciones nunca se traducen.
+
 ## Android 1.2 — Git, 24 herramientas, pruebas y Google Play
 
 - **Git integrado** (isomorphic-git sobre el puente nativo): clonar por HTTPS, cambios con diferencias respecto al último commit, commit, push, pull, ramas, historial y mensaje de commit con IA.

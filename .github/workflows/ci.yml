@@ -59,6 +59,10 @@ jobs:
           path: ~/.cache/aurelius-android
           key: android-framework-14-robolectric-10818077
       - run: npm ci
+      - name: Textos de la interfaz al día
+        run: |
+          node android/scripts/i18n-extract.mjs
+          git diff --exit-code android/web/src/i18n/keys.json || (echo "Ejecuta node android/scripts/i18n-extract.mjs y traduce las claves nuevas" && exit 1)
       - name: Pruebas nativas (Java en la JVM con el framework de Android)
         run: mvn -q -B test -f android/tests/jvm/pom.xml
       - name: APK
@@ -68,6 +72,10 @@ jobs:
           npm i --no-save playwright@1.63.0
           npx playwright install --with-deps chromium
           node android/tests/e2e/smoke.cjs
+      - name: Traducciones (12 idiomas)
+        run: |
+          node android/scripts/i18n-check.mjs
+          node android/tests/e2e/i18n-coverage.cjs
       - uses: actions/upload-artifact@v4
         with:
           name: aurelius-ide-android

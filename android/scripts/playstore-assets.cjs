@@ -109,9 +109,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function seedScript(theme = "dark") {
   const mock = {};
   for (const [k, v] of Object.entries(SEED)) if (!k.startsWith("portfolio/")) mock[k] = v;
-  return ({ mock, theme, aiPort }) => {
+  return ({ mock, theme, aiPort, lang }) => {
     if (localStorage.getItem("aurelius.seeded")) return;
     localStorage.setItem("aurelius.seeded", "1");
+    localStorage.setItem("aurelius.mobile.lang", lang || "es");
     localStorage.setItem("aurelius.mobile.mockfs", JSON.stringify(mock));
     localStorage.setItem("aurelius.mobile.session.v1", JSON.stringify({ project: "api-tienda", tabs: [], active: "", cursors: {}, expanded: ["portfolio/js"], view: "home", recent: [] }));
     localStorage.setItem("aurelius.mobile.settings.v1", JSON.stringify({ theme, fontSize: 13.5 }));

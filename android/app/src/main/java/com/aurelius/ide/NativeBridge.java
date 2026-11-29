@@ -62,6 +62,8 @@ final class NativeBridge {
     private static final int REQ_EXPORT_ZIP = 4104;
     private static final int REQ_EXPORT_FILE = 4105;
     private static final int REQ_EXPORT_TREE = 4106;
+    private static final int REQ_EXPORT_TEXT = 4107;
+    private static final int REQ_IMPORT_TEXT = 4108;
 
     private static final long MAX_TEXT = 8L * 1024 * 1024;
     private static final Set<String> SKIP_DIRS = new HashSet<>(Arrays.asList(
@@ -209,6 +211,8 @@ final class NativeBridge {
             case "export.zip": return startPicker(id, a, REQ_EXPORT_ZIP);
             case "export.file": return startPicker(id, a, REQ_EXPORT_FILE);
             case "export.folder": return startPicker(id, a, REQ_EXPORT_TREE);
+            case "export.text": return startPicker(id, a, REQ_EXPORT_TEXT);
+            case "import.text": return startPicker(id, a, REQ_IMPORT_TEXT);
             case "sync.info": return syncInfo(a.optString("project"));
             case "sync.push": return syncPush(a.optString("project"));
             case "sync.pull": return syncPull(a.optString("project"));
@@ -589,6 +593,7 @@ final class NativeBridge {
     }
 
     private void share(JSONObject a) {
+        final String chooser = a.optString("chooser", "Compartir");
         final Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
         send.putExtra(Intent.EXTRA_SUBJECT, a.optString("title"));
@@ -596,7 +601,7 @@ final class NativeBridge {
         ui().post(new Runnable() {
             @Override
             public void run() {
-                activity.startActivity(Intent.createChooser(send, "Compartir"));
+                activity.startActivity(Intent.createChooser(send, chooser));
             }
         });
     }
@@ -696,6 +701,18 @@ final class NativeBridge {
                 i.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
                         | Intent.FLAG_GRANT_READ_URI_PERMISSION
                         | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                break;
+            case REQ_IMPORT_TEXT:
+                i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/json", "text/*", "application/octet-stream"});
+                break;
+            case REQ_EXPORT_TEXT:
+                i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType(a.optString("mime", "application/json"));
+                i.putExtra(Intent.EXTRA_TITLE, a.optString("name", "aurelius.json"));
                 break;
             case REQ_EXPORT_ZIP:
                 i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -812,6 +829,16 @@ final class NativeBridge {
                     zip.finish();
                 }
                 return true;
+            }
+            case REQ_EXPORT_TEXT: {
+                try (OutputStream os = cr.openOutputStream(data.getData(), "wt")) {
+                    if (os == null) throw new IOException("Destino no disponible");
+                    os.write(a.optString("text").getBytes(StandardCharsets.UTF_8));
+                }
+                return true;
+            }
+            case REQ_IMPORT_TEXT: {
+                return describeIncoming(data.getData());
             }
             case REQ_EXPORT_FILE: {
                 File src = resolve(a.optString("path"));

@@ -1,5 +1,6 @@
 // Historial local: guarda versiones anteriores de cada archivo al guardarlo
 // (como máximo una cada 2 minutos por archivo, se conservan las 30 últimas).
+import { locale } from "./i18n.js";
 import { fs } from "./native.js";
 import * as editor from "./editor.js";
 import { showDiff } from "./diff.js";
@@ -40,7 +41,7 @@ async function versions(path) {
 
 function when(ts) {
   const d = new Date(ts);
-  return `${d.toLocaleDateString("es")} ${d.toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}`;
+  return `${d.toLocaleDateString(locale())} ${d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}`;
 }
 
 /** Lista las versiones y permite comparar/restaurar. */

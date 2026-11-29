@@ -1,6 +1,22 @@
 // Proyecto de ejemplo que se crea en el primer arranque.
 export const WELCOME_PROJECT = "Bienvenida";
 
+/** README de bienvenida para idiomas distintos del español. */
+export const WELCOME_README_EN = `# Aurelius IDE for Android
+
+A fast, comfortable code editor built for your phone.
+
+## First steps
+
+- **Files**: tap ☰ or swipe from the left edge. Long-press a file for more options.
+- **Run**: with an \`.html\`, \`.md\` or \`.js\` file open, tap ▶ for a live preview.
+- **Extra keys**: a bar with ⇥, arrows and symbols appears while you type.
+- **Zoom**: pinch the editor to change the font size.
+- **AI**: set up Claude, OpenAI, Gemini, OpenRouter or Ollama (on your network) in the *AI* tab.
+- **Git**: clone, commit, push and pull from *Home → Git*.
+- **Language and backup**: *Settings → Language* and *Settings → Backup*.
+`;
+
 export const WELCOME_FILES = {
   "README.md": `# Aurelius IDE para Android
 

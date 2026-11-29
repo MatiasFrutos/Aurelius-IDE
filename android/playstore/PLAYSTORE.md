@@ -70,7 +70,9 @@ Cliente HTTP para probar APIs, JSON (formatear, minificar, a TypeScript), CSV y 
 • Abre archivos de código desde otras apps con «Abrir con Aurelius».
 • Búsqueda y reemplazo en todo el proyecto.
 
-✦ DISEÑO PREMIUM
+✦ DISEÑO PREMIUM Y EN TU IDIOMA
+• 12 idiomas: español, inglés, portugués, francés, alemán, italiano, polaco, turco, ruso, chino, japonés y coreano.
+• Exporta e importa tu configuración para llevarla a otro dispositivo.
 • Temas Oscuro, Grafito, AMOLED y Claro con 8 colores de acento.
 • Diseño adaptado a tablet con paneles lado a lado.
 • Rápido y ligero: menos de 3 MB, sin publicidad y sin cuentas.
@@ -81,13 +83,11 @@ Aurelius IDE no recopila tus datos. Tus archivos se quedan en el almacenamiento 
 ## 4. Novedades de esta versión (máx. 500 caracteres)
 
 ```
-Versión 1.2
-• Git integrado: clonar, commit, push, pull y ramas.
-• 8 herramientas nuevas: cliente HTTP, CSV y tablas, YAML, SQL, cron, QR, gradientes y unidades CSS.
-• Emmet para HTML y CSS, y formateo de SQL.
-• El código de la IA respeta la sangría al insertarlo.
-• Reportar respuestas de la IA.
-• Más fluidez al escribir y arranque más rápido.
+Versión 1.3
+• 12 idiomas: español, inglés, portugués, francés, alemán, italiano, polaco, turco, ruso, chino, japonés y coreano.
+• Exporta e importa tu configuración (ajustes, IA, Git…) en un archivo.
+• Fechas y la IA en tu idioma.
+• Git integrado, 24 herramientas, Emmet y formateo de SQL.
 ```
 
 ## 5. Recursos gráficos

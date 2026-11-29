@@ -15,6 +15,7 @@ import { tags as t } from "@lezer/highlight";
 import { fs } from "./native.js";
 import { settings, session, saveSession, onSettings, setSetting } from "./store.js";
 import { toast, basename, debounce } from "./ui.js";
+import { t as i18nT } from "./i18n.js";
 
 export const events = new EventTarget();
 const emit = (type, detail) => events.dispatchEvent(new CustomEvent(type, { detail }));
@@ -104,8 +105,8 @@ const theme = EditorView.theme({
   ".cm-specialChar": { color: "var(--danger)" }
 });
 
-/** Textos internos de CodeMirror en español (búsqueda, diferencias, autocompletado…). */
-const PHRASES = EditorState.phrases.of({
+/** Textos internos de CodeMirror en el idioma de la interfaz (búsqueda, diferencias, autocompletado…). */
+const PHRASE_SRC = {
   "Find": "Buscar", "Replace": "Reemplazar", "next": "siguiente", "previous": "anterior", "all": "todo",
   "match case": "Aa", "regexp": "regex", "by word": "palabra", "replace": "reemplazar", "replace all": "reemplazar todo",
   "close": "cerrar", "current match": "coincidencia actual", "on line": "en la línea",
@@ -114,7 +115,9 @@ const PHRASES = EditorState.phrases.of({
   "$ unchanged lines": "$ líneas sin cambios", "$ more lines": "$ líneas más", "Accept": "Aceptar", "Reject": "Rechazar",
   "Revert this chunk": "Revertir este bloque", "Folded lines": "Líneas plegadas", "Unfolded lines": "Líneas desplegadas",
   "folded code": "código plegado", "unfold": "desplegar", "Fold line": "Plegar línea", "Unfold line": "Desplegar línea"
-});
+};
+let phrasesExt = null;
+const PHRASES_FN = () => (phrasesExt ||= EditorState.phrases.of(Object.fromEntries(Object.entries(PHRASE_SRC).map(([k, v]) => [k, i18nT(v)]))));
 
 const mobileAttrs = EditorView.contentAttributes.of({
   autocapitalize: "off",
@@ -165,7 +168,7 @@ function extensions(lang = []) {
       { key: "Mod-s", run: () => { emit("save-request", { path: activePath }); return true; }, preventDefault: true }
     ]),
     theme,
-    PHRASES,
+    PHRASES_FN(),
     mobileAttrs,
     comp.lang.of(lang),
     comp.wrap.of(v.wrap),
@@ -283,7 +286,7 @@ export async function languageSupport(path) {
 
 /** Extensiones visuales comunes (tema + resaltado) para visores como el de diferencias. */
 export function viewerExtensions() {
-  return [theme, PHRASES, syntaxHighlighting(highlight, { fallback: true }), EditorView.lineWrapping, EditorState.readOnly.of(true), EditorView.editable.of(false), mobileAttrs];
+  return [theme, PHRASES_FN(), syntaxHighlighting(highlight, { fallback: true }), EditorView.lineWrapping, EditorState.readOnly.of(true), EditorView.editable.of(false), mobileAttrs];
 }
 
 /** Precarga lenguajes en segundo plano para que el primer archivo abra al instante. */

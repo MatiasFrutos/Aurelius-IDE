@@ -3,6 +3,7 @@ import { icon, fileBadge } from "./icons.js";
 import { session } from "./store.js";
 import { $, esc, pushLayer, basename, dirname } from "./ui.js";
 import * as editor from "./editor.js";
+import { t } from "./i18n.js";
 import { symbols, KIND_LABEL } from "./outline.js";
 
 const KIND_ICON = { fn: "braces", method: "braces", class: "layers", type: "layers", rule: "hash", heading: "hash", id: "link", key: "list" };
@@ -71,11 +72,11 @@ export async function open(initial = "") {
       const term = q.slice(1).trim();
       items = commands
         .filter((c) => !c.when || c.when())
-        .map((c) => ({ c, s: score(term, `${c.label} ${c.keywords || ""}`) }))
+        .map((c) => ({ c, s: score(term, `${t(c.label)} ${c.label} ${c.keywords || ""}`) }))
         .filter((x) => x.s > 0)
         .sort((a, b) => b.s - a.s)
         .slice(0, 60)
-        .map(({ c }) => ({ kind: "cmd", label: c.label, hint: c.hint || "", icon: c.icon || "command", run: c.run }));
+        .map(({ c }) => ({ kind: "cmd", label: t(c.label), hint: c.hint || "", icon: c.icon || "command", run: c.run }));
     } else if (q.startsWith("@")) {
       const term = q.slice(1).trim();
       const path = editor.active();

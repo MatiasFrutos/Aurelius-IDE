@@ -6,6 +6,7 @@ import * as editor from "./editor.js";
 import { render as renderMd } from "./markdown.js";
 import { showDiff } from "./diff.js";
 import { REPORT_EMAIL } from "./config.js";
+import { t, info as langInfo } from "./i18n.js";
 import { icon } from "./icons.js";
 import { $, esc, toast, sheet, dialog, prompt, confirm, basename, joinPath, timeAgo } from "./ui.js";
 
@@ -33,12 +34,13 @@ const SKILLS = [
   { id: "docs", label: "Documentar", icon: "file-text", prompt: "Documenta este código con comentarios idiomáticos (JSDoc, docstrings…) sin cambiar la lógica. Devuelve el archivo completo.", ctx: true }
 ];
 
-const SYSTEM = [
+const SYSTEM_SRC = [
   "Eres Aurelius AI, el asistente de programación integrado en Aurelius IDE para Android.",
-  "Responde en el idioma del usuario (por defecto, español), de forma clara y concisa: la pantalla es pequeña.",
+  "Responde en el idioma del usuario (por defecto, {0}), de forma clara y concisa: la pantalla es pequeña.",
   "Cuando propongas código, entrégalo completo y listo para usar, en bloques con el lenguaje indicado.",
   "Si te pasan un archivo o una selección, céntrate en ese contexto."
-].join(" ");
+];
+const systemPrompt = () => SYSTEM_SRC.map((l) => t(l, langInfo().name)).join(" ");
 
 function load(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -120,7 +122,7 @@ async function onClick(e) {
   if (skill) {
     const s = SKILLS.find((x) => x.id === skill.dataset.skill);
     if (!editor.active()) return toast("Abre un archivo primero");
-    return send(s.prompt, { forceContext: true, label: s.label });
+    return send(t(s.prompt), { forceContext: true, label: t(s.label) });
   }
   const ctx = e.target.closest("[data-ctx]");
   if (ctx) {
@@ -198,7 +200,7 @@ async function historyMenu() {
   const choice = await sheet({
     title: "Conversaciones",
     items: [
-      ...chats.map((c) => ({ label: c.title, value: c.id, hint: timeAgo(c.updated), icon: "quote", active: c === chat })),
+      ...chats.map((c) => ({ label: c.title, raw: true, value: c.id, hint: timeAgo(c.updated), icon: "quote", active: c === chat })),
       "-",
       { label: "Borrar todas", value: "__clear", icon: "trash", danger: true }
     ]
@@ -223,7 +225,7 @@ function renderChat() {
         <h3>Aurelius AI</h3>
         <p>Pregunta sobre tu código, pide cambios o usa una acción rápida. El archivo abierto se envía como contexto.</p>
         <div class="ai-examples">
-          ${["¿Qué hace este archivo?", "Añade validación de errores", "Conviértelo a async/await", "Crea un README para el proyecto"].map((q) => `<button class="chip" data-example="${esc(q)}">${esc(q)}</button>`).join("")}
+          ${["¿Qué hace este archivo?", "Añade validación de errores", "Conviértelo a async/await", "Crea un README para el proyecto"].map((q) => t(q)).map((q) => `<button class="chip" data-example="${esc(q)}">${esc(q)}</button>`).join("")}
         </div>
       </div>`;
     return;
@@ -483,7 +485,7 @@ function anthropicRequest(p, messages) {
     "x-api-key": p.apiKey,
     "anthropic-version": "2023-06-01"
   };
-  const body = { model: p.model, max_tokens: 64000, system: SYSTEM, messages, stream: true };
+  const body = { model: p.model, max_tokens: 64000, system: systemPrompt(), messages, stream: true };
   if (FALLBACK_MODELS.has(p.model)) {
     // Si el modelo rechaza la petición, el servidor la reintenta con un modelo de respaldo.
     headers["anthropic-beta"] = "server-side-fallback-2026-07-01";
@@ -514,7 +516,7 @@ function openaiRequest(p, messages) {
   return {
     url: `${p.baseUrl.replace(/\/+$/, "")}/chat/completions`,
     headers,
-    body: { model: p.model, stream: true, messages: [{ role: "system", content: SYSTEM }, ...messages] },
+    body: { model: p.model, stream: true, messages: [{ role: "system", content: systemPrompt() }, ...messages] },
     parse(evt, reply) {
       const { data } = sseData(evt);
       if (!data || data === "[DONE]") return "";
@@ -532,7 +534,7 @@ function openaiRequest(p, messages) {
  * Respuesta completa a un único prompt, sin tocar el chat (mensajes de commit, explicaciones de errores…).
  * Usa el mismo proveedor y modelo configurados.
  */
-export async function generate(prompt, { system = SYSTEM } = {}) {
+export async function generate(prompt, { system = systemPrompt() } = {}) {
   const p = pconf();
   if (p.key && !p.apiKey) { editProvider(); throw new Error("Configura la clave de API de la IA"); }
   if (!p.baseUrl || !p.model) { editProvider(); throw new Error("Configura el proveedor de IA"); }

@@ -1,5 +1,6 @@
 // Piezas de interfaz reutilizables: avisos, hojas de acciones y diálogos.
 import { icon } from "./icons.js";
+import { timeAgo as i18nTimeAgo } from "./i18n.js";
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -86,19 +87,19 @@ function closeOverlay(root) {
  * Hoja de acciones inferior. items: [{label, icon, value, danger, hint}] o "-" para separador.
  * Resuelve con el value elegido o null.
  */
-export function sheet({ title, items, subtitle }) {
+export function sheet({ title, items, subtitle, rawTitle = false }) {
   return new Promise((resolve) => {
     const root = overlay("sheet-overlay");
     const panel = document.createElement("div");
     panel.className = "sheet";
     panel.innerHTML = `
       <div class="sheet-grip"></div>
-      ${title ? `<div class="sheet-title">${esc(title)}${subtitle ? `<small>${esc(subtitle)}</small>` : ""}</div>` : ""}
+      ${title ? `<div class="sheet-title"${rawTitle ? " data-no-i18n" : ""}>${esc(title)}${subtitle ? `<small>${esc(subtitle)}</small>` : ""}</div>` : ""}
       <div class="sheet-items">
         ${items.map((it, i) => it === "-" ? `<div class="sheet-sep"></div>` : `
           <button class="sheet-item ${it.danger ? "danger" : ""} ${it.active ? "active" : ""}" data-i="${i}" ${it.disabled ? "disabled" : ""}>
             ${it.icon ? icon(it.icon, 19) : ""}
-            <span class="sheet-label">${esc(it.label)}${it.hint ? `<small>${esc(it.hint)}</small>` : ""}</span>
+            <span class="sheet-label"${it.raw ? " data-no-i18n" : ""}>${esc(it.label)}${it.hint ? `<small>${esc(it.hint)}</small>` : ""}</span>
             ${it.active ? icon("check", 17) : ""}
           </button>`).join("")}
       </div>`;
@@ -154,7 +155,11 @@ export function dialog({ title, message, fields = [], ok = "Aceptar", cancel = "
     box.innerHTML = `
       ${title ? `<h3>${esc(title)}</h3>` : ""}
       ${message ? `<p>${esc(message)}</p>` : ""}
-      ${fields.map((f) => `
+      ${fields.map((f) => f.type === "checkbox" ? `
+        <label class="check-field">
+          <input type="checkbox" name="${f.name}" ${f.value ? "checked" : ""} ${f.disabled ? "disabled" : ""} />
+          <span>${esc(f.label)}${f.help ? `<small>${esc(f.help)}</small>` : ""}</span>
+        </label>` : `
         <label class="field">
           ${f.label ? `<span>${esc(f.label)}</span>` : ""}
           ${f.type === "select"
@@ -183,10 +188,10 @@ export function dialog({ title, message, fields = [], ok = "Aceptar", cancel = "
     box.onsubmit = (e) => {
       e.preventDefault();
       const data = {};
-      for (const f of fields) data[f.name] = box.elements[f.name].value;
+      for (const f of fields) data[f.name] = f.type === "checkbox" ? box.elements[f.name].checked : box.elements[f.name].value;
       finish(fields.length ? data : true);
     };
-    const first = box.querySelector("input, textarea");
+    const first = box.querySelector("input:not([type=checkbox]), textarea");
     if (first) {
       first.focus();
       if (first.select && first.value) {
@@ -245,9 +250,5 @@ export function debounce(fn, ms) {
 }
 
 export function timeAgo(ts) {
-  const s = Math.round((Date.now() - ts) / 1000);
-  if (s < 60) return "ahora";
-  if (s < 3600) return `hace ${Math.round(s / 60)} min`;
-  if (s < 86400) return `hace ${Math.round(s / 3600)} h`;
-  return `hace ${Math.round(s / 86400)} d`;
+  return i18nTimeAgo(ts);
 }

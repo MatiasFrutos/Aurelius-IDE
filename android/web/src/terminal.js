@@ -3,6 +3,7 @@
 import { call, on, isNative } from "./native.js";
 import { session } from "./store.js";
 import { icon } from "./icons.js";
+import { t } from "./i18n.js";
 import { $, esc, toast } from "./ui.js";
 
 const MARK = "\u001e";
@@ -39,7 +40,7 @@ export function init(el) {
     if (ev.id !== shellId) return;
     if (ev.type === "data") ingest(ev.data);
     else if (ev.type === "exit") {
-      append(`\n[sesión terminada (${ev.code})]\n`, "sys");
+      append(`\n[${t("sesión terminada ({0})", ev.code)}]\n`, "sys");
       shellId = "";
       running = false;
       updatePrompt();
@@ -94,13 +95,13 @@ async function ensureShell() {
     call("shell.write", { id: shellId, data: "ls --color=always / >/dev/null 2>&1 && alias ls='ls --color=always'\n" }).catch(() => {});
     if (!out.childNodes.length) {
       append(isNative
-        ? `Aurelius · shell de Android (sin PTY). Carpeta: ${start || "workspace"}\nLos comandos interactivos (vi, top…) no están disponibles.\n\n`
+        ? `${t("Aurelius · shell de Android (sin PTY). Carpeta: {0}", start || "workspace")}\n${t("Los comandos interactivos (vi, top…) no están disponibles.")}\n\n`
         : "", "sys");
     }
     updatePrompt();
   } catch (err) {
     shellId = "";
-    append(`No se pudo abrir la shell: ${err.message}\n`, "err");
+    append(`${t("No se pudo abrir la shell: {0}", err.message)}\n`, "err");
   }
 }
 
@@ -152,7 +153,7 @@ async function restart() {
   if (shellId) await call("shell.kill", { id: shellId }).catch(() => {});
   shellId = "";
   running = false;
-  append("^C — sesión reiniciada\n", "sys");
+  append(`^C — ${t("sesión reiniciada")}\n`, "sys");
   await ensureShell();
 }
 
@@ -175,7 +176,7 @@ function ingest(data) {
     const dir = m[2];
     if (home && dir.startsWith(home)) cwd = dir.slice(home.length).replace(/^\//, "");
     else cwd = dir;
-    if (code !== 0) append(`[código ${code}]\n`, "err");
+    if (code !== 0) append(`[${t("código {0}", code)}]\n`, "err");
     running = false;
     updatePrompt();
     last = re.lastIndex;

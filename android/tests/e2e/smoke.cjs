@@ -95,13 +95,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   prepareRepo();
   await Promise.all([listen(ui, P_UI), listen(ai, P_AI), listen(git, P_GIT)]);
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true });
+  const ctx = await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true, acceptDownloads: true });
   const p = await ctx.newPage();
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   await p.addInitScript((port) => {
     if (localStorage.getItem("e2e")) return;
     localStorage.setItem("e2e", "1");
+    localStorage.setItem("aurelius.mobile.lang", "es");
     localStorage.setItem("aurelius.mobile.ai.v1", JSON.stringify({ provider: "anthropic", providers: { anthropic: { apiKey: "k", baseUrl: `http://127.0.0.1:${port}` } } }));
     localStorage.setItem("aurelius.mobile.git.v1", JSON.stringify({ name: "E2E", email: "e2e@test" }));
   }, P_AI);
@@ -200,6 +201,51 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     sh("rm -rf w2 && git clone -q demo.git w2 && cd w2 && echo remoto > R.md && git add -A && git commit -qm 'chore: remoto' && git push -q origin main");
     await p.click('[data-git="pull"]'); await toastHas("Pull completado");
     ok(await p.evaluate(() => JSON.parse(localStorage.getItem("aurelius.mobile.mockfs"))["demo/R.md"] === "remoto\n"), "git pull trae los cambios remotos");
+
+    // Exportar configuración (sin claves por defecto) e importarla en otro "dispositivo"
+    await p.evaluate(() => {
+      const ai = JSON.parse(localStorage.getItem("aurelius.mobile.ai.v1"));
+      ai.providers.anthropic.model = "claude-opus-5-5";
+      localStorage.setItem("aurelius.mobile.ai.v1", JSON.stringify(ai));
+      localStorage.setItem("aurelius.mobile.settings.v1", JSON.stringify({ ...JSON.parse(localStorage.getItem("aurelius.mobile.settings.v1") || "{}"), theme: "amoled", fontSize: 17 }));
+    });
+    await p.reload(); await p.waitForFunction(() => performance.getEntriesByName("aurelius-ready").length);
+    await p.click('[data-act="more"]'); await p.click('.sheet-item:has-text("Ajustes")');
+    await p.click('[data-set-act="export"]'); await p.click(".dialog button[type=submit]");
+    const [dl] = await Promise.all([p.waitForEvent("download"), p.click('.sheet-item:has-text("Guardar como archivo")')]);
+    const exportFile = path.join(gitRoot, "config.json");
+    await dl.saveAs(exportFile);
+    const exported = JSON.parse(fs.readFileSync(exportFile, "utf8"));
+    ok(exported.format === "aurelius-ide/config" && exported.data["aurelius.mobile.settings.v1"].theme === "amoled", "exportar configuración");
+    ok(!JSON.stringify(exported).includes('"apiKey"'), "la exportación no incluye claves de API por defecto");
+    const ctx2 = await browser.newContext({ viewport: { width: 412, height: 860 } });
+    const p2 = await ctx2.newPage();
+    p2.on("pageerror", (e) => errors.push(`p2: ${e.message}`));
+    await p2.addInitScript(() => { if (!localStorage.getItem("e2e2")) { localStorage.setItem("e2e2", "1"); localStorage.setItem("aurelius.mobile.lang", "es"); localStorage.setItem("aurelius.mobile.ai.v1", JSON.stringify({ provider: "anthropic", providers: { anthropic: { apiKey: "clave-local" } } })); } });
+    await p2.goto(`http://127.0.0.1:${P_UI}/`); await p2.waitForFunction(() => performance.getEntriesByName("aurelius-ready").length);
+    await p2.click('[data-act="more"]'); await p2.click('.sheet-item:has-text("Ajustes")');
+    await p2.click('[data-set-act="import"]');
+    const [chooser] = await Promise.all([p2.waitForEvent("filechooser"), p2.click('.sheet-item:has-text("Desde un archivo")')]);
+    await chooser.setFiles(exportFile);
+    await p2.click(".dialog button[type=submit]");
+    await p2.waitForTimeout(1500);
+    await p2.waitForFunction(() => performance.getEntriesByName("aurelius-ready").length);
+    const imported = await p2.evaluate(() => ({ theme: document.documentElement.dataset.theme, ai: JSON.parse(localStorage.getItem("aurelius.mobile.ai.v1")) }));
+    ok(imported.theme === "amoled" && imported.ai.providers.anthropic.model === "claude-opus-5-5", "importar configuración en otro dispositivo");
+    ok(imported.ai.providers.anthropic.apiKey === "clave-local", "importar conserva la clave local");
+    await ctx2.close();
+
+    // Cambiar de idioma
+    await p.click('[data-set-act="lang"]'); await p.click('.sheet-item:has-text("English")');
+    await p.waitForTimeout(800);
+    await p.waitForFunction(() => performance.getEntriesByName("aurelius-ready").length);
+    await p.click('[data-nav="home"]'); await sleep(300);
+    ok(await p.evaluate(() => document.documentElement.lang === "en" && document.querySelector('[data-nav="home"] span').textContent === "Home"), "cambiar el idioma a inglés");
+    await p.click('[data-act="more"]'); await p.click('.sheet-item:has-text("Settings")');
+    await p.click('[data-set-act="lang"]'); await p.click('.sheet-item:has-text("日本語")');
+    await p.waitForTimeout(800);
+    await p.waitForFunction(() => performance.getEntriesByName("aurelius-ready").length);
+    ok(await p.evaluate(() => document.documentElement.lang === "ja"), "cambiar el idioma a japonés");
 
     ok(errors.length === 0, "sin errores de JavaScript", errors.join(" | "));
   } finally {

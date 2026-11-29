@@ -32,6 +32,8 @@ con la misma identidad visual que la app de escritorio.
 | **Paleta** | Abrir archivo con búsqueda difusa, `>` comandos, `@` símbolos, `:` ir a línea. Atajos con teclado físico: `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+Shift+O`, `Ctrl+S`, `Shift+Alt+F`, `Ctrl+Shift+F`, `Ctrl+B`, `Ctrl+W`, `Ctrl+G`, `F5`. |
 | **Tablet** | Desde 840 px de ancho: explorador fijo a la izquierda y el panel (IA, terminal, búsqueda, vista previa) junto al editor. |
 | **Temas** | Oscuro, Grafito, AMOLED y Claro, con 8 colores de acento. |
+| **12 idiomas** | Español, English, Português, Français, Deutsch, Italiano, Polski, Türkçe, Русский, 简体中文, 日本語 y 한국어. Se detecta el idioma del sistema y se cambia en *Ajustes → Idioma*. Fechas, horas y nombres de días según el idioma; la IA responde por defecto en el idioma elegido. |
+| **Copia de seguridad** | *Ajustes → Copia de seguridad*: exporta ajustes, idioma, proveedores de IA, identidad de Git, conversaciones e historiales a un `.json` (archivo, compartir o portapapeles) e impórtalo en este u otro dispositivo. Las claves de API y los tokens solo se incluyen si lo marcas; al importar un archivo sin claves se conservan las del dispositivo. |
 
 ## Compilar
 
@@ -72,6 +74,21 @@ bash android/scripts/build-apk.sh --aab      # → android/build/outputs/aureliu
 La ficha completa (textos, clasificación, seguridad de los datos, pasos de publicación) está en
 [`playstore/PLAYSTORE.md`](playstore/PLAYSTORE.md), con el ícono, el gráfico destacado y las capturas
 de móvil y tablet. Se regeneran con `node android/scripts/playstore-assets.cjs`.
+
+### Traducciones
+
+El español es el idioma fuente: los textos del código son las claves. `android/web/src/i18n.js` traduce la
+interfaz al vuelo (texto, `placeholder`, `title`, `aria-label`) con un `MutationObserver` que nunca toca el
+contenido del usuario (código, nombres de archivo, respuestas de la IA). En español no se activa.
+
+```bash
+node android/scripts/i18n-extract.mjs    # actualiza i18n/keys.json con los textos del código
+node android/scripts/i18n-check.mjs      # comprueba que cada idioma tenga todas las claves y marcadores
+node android/tests/e2e/i18n-coverage.cjs # recorre la app en cada idioma y lista lo que siga en español
+```
+
+Para añadir un idioma: crea `android/web/src/i18n/<código>.json` (mismas claves que `keys.json`) y añádelo a
+`LANGS` en `i18n.js`.
 
 ### Pruebas
 

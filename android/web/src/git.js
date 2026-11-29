@@ -6,6 +6,7 @@ import { session } from "./store.js";
 import * as editor from "./editor.js";
 import { showDiff } from "./diff.js";
 import { icon } from "./icons.js";
+import { t } from "./i18n.js";
 import { $, esc, toast, sheet, dialog, prompt, confirm, timeAgo, basename } from "./ui.js";
 
 globalThis.Buffer = globalThis.Buffer || Buffer;
@@ -387,7 +388,7 @@ async function onClick(e) {
       if (!msg) { $(".git-msg", root)?.focus(); return toast("Escribe un mensaje para el commit"); }
       await editor.saveAll();
       const res = await run("Confirmando…", () => commitAll(project, msg));
-      if (res) toast(`Commit ${res.sha.slice(0, 7)} · ${res.count} archivo${res.count === 1 ? "" : "s"}`);
+      if (res) toast(res.count === 1 ? t("Commit {0} · 1 archivo", res.sha.slice(0, 7)) : t("Commit {0} · {1} archivos", res.sha.slice(0, 7), res.count));
       return render();
     }
     case "ai-msg": return aiMessage();
@@ -480,7 +481,7 @@ async function aiMessage() {
   const box = $(".git-msg", root);
   setProgress("La IA está escribiendo el mensaje…");
   try {
-    const text = await generate(`Escribe un mensaje de commit en formato Conventional Commits (tipo(ámbito): resumen en imperativo de máximo 72 caracteres; línea en blanco; 1-4 viñetas breves con el porqué si aporta). Devuelve solo el mensaje, sin comillas ni bloques de código.\n\nCambios:${summary}`);
+    const text = await generate(`${t("Escribe un mensaje de commit en formato Conventional Commits (tipo(ámbito): resumen en imperativo de máximo 72 caracteres; línea en blanco; 1-4 viñetas breves con el porqué si aporta). Devuelve solo el mensaje, sin comillas ni bloques de código.")}\n\n${t("Cambios")}:${summary}`);
     if (box) { box.value = text.trim().replace(/^```\w*\n?|```$/g, "").trim(); box.style.height = "auto"; box.style.height = `${Math.min(box.scrollHeight, 200)}px`; }
   } catch (err) {
     toast(err.message, { kind: "error" });
@@ -513,7 +514,7 @@ async function branches() {
   const choice = await sheet({
     title: "Ramas",
     items: [
-      ...list.map((b) => ({ label: b, value: { switch: b }, icon: "branch", active: b === current })),
+      ...list.map((b) => ({ label: b, raw: true, value: { switch: b }, icon: "branch", active: b === current })),
       "-",
       { label: "Nueva rama…", value: { create: true }, icon: "plus" }
     ]
