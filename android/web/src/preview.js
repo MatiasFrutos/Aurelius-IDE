@@ -38,7 +38,20 @@ export function init(el) {
     renderLogs();
   });
   editor.events.addEventListener("saved", (e) => {
-    if (current && root.closest(".view.active") && sameProject(e.detail.path)) reload();
+    if (current && current.kind !== "md" && root.closest(".view.active") && sameProject(e.detail.path)) reload();
+  });
+  // Markdown en vivo: se re-renderiza mientras escribes (sin esperar a guardar), conservando el scroll.
+  let mdTimer = 0;
+  editor.events.addEventListener("change", (e) => {
+    if (!current || current.kind !== "md" || e.detail.path !== current.path || !root.closest(".view.active")) return;
+    clearTimeout(mdTimer);
+    mdTimer = setTimeout(() => {
+      const art = frameBox.querySelector(".md-preview");
+      if (!art) return;
+      const top = frameBox.scrollTop;
+      art.innerHTML = renderMd(editor.textOf(current.path) ?? "").html;
+      frameBox.scrollTop = top;
+    }, 180);
   });
 }
 

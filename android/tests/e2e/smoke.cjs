@@ -137,10 +137,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // Emmet con la tecla Tab de la barra
     await openFile("e.html");
     await p.click(".cm-content"); await p.keyboard.type("ul>li*2");
-    await p.evaluate(() => document.body.classList.add("kb-open", "show-keybar"));
+    await p.evaluate(() => window.__aurNative.event("insets", "{\"keyboard\":true}"));
     await p.click(".kb-key >> nth=0"); await sleep(300);
     ok((await text()).includes("<ul>\n  <li></li>\n  <li></li>\n</ul>"), "Emmet expande con ⇥", await text());
-    await p.evaluate(() => document.body.classList.remove("kb-open", "show-keybar"));
+    await p.evaluate(() => window.__aurNative.event("insets", "{\"keyboard\":false}"));
 
     // IA (Anthropic, streaming) + aplicar respetando la sangría
     await openFile("app.js");
@@ -173,6 +173,63 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok((await p.textContent(".cron-desc")).startsWith("A las 09:00, los lunes"), "cron explicado");
     await tool("jwt"); await p.fill(".tool-text", "eyJhbGciOiJIUzI1NiJ9.eyJuYW1lIjoiQW5hIn0.x"); await p.click('[data-run="0"]');
     ok((await p.textContent(".tool-result")).includes('"name": "Ana"'), "JWT");
+
+    // v1.4: snippets, selección, pestañas, papelera, favoritos y herramientas nuevas
+    await openFile("app.js");
+    await p.click(".cm-content"); await p.keyboard.press("Control+End"); await p.keyboard.press("Enter");
+    await p.evaluate(() => window.__aurNative.event("insets", "{\"keyboard\":true}"));
+    await p.click('.kb-keys .kb-key[title="Snippets"]'); await p.click('.sheet-item:has-text("log — console.log")'); await sleep(200);
+    await p.keyboard.type("total");
+    ok((await text()).includes("console.log(total);"), "snippet con campo editable (⚡)");
+    await p.keyboard.press("Home"); await p.keyboard.press("Shift+End"); await sleep(200);
+    ok(await p.evaluate(() => document.body.classList.contains("has-selection") && getComputedStyle(document.querySelector(".kb-sel")).display !== "none"), "barra de acciones al seleccionar");
+    await p.click('.kb-sel .kb-key[title="Aa"]'); await sleep(100);
+    ok((await text()).includes("CONSOLE.LOG(TOTAL);"), "acción de selección: mayúsculas");
+    await p.keyboard.press("Control+z"); await sleep(100);
+    await p.evaluate(() => window.__aurNative.event("insets", "{\"keyboard\":false}"));
+    await openFile("style.css");
+    ok(await p.evaluate(() => { const b = document.querySelector(".tabs").getBoundingClientRect(), t = document.querySelector(".tab.on").getBoundingClientRect(); return t.left >= b.left - 1 && t.right <= b.right + 1; }), "la pestaña activa siempre queda a la vista");
+    await p.keyboard.press("Control+Tab"); await sleep(200);
+    ok((await p.textContent(".tab.on .tab-name")) !== "style.css", "Ctrl+Tab cambia de pestaña");
+    const tabsBefore = (await p.$$(".tab")).length;
+    await p.dispatchEvent('.tab:has-text("style.css")', "contextmenu");
+    await p.click('.sheet-item:has-text("Cerrar las demás")'); await sleep(200);
+    ok((await p.$$(".tab")).length === 1 && tabsBefore > 1, "menú de pestaña: cerrar las demás");
+    await p.click('[data-act="palette"]'); await p.keyboard.type(">Reabrir pestaña"); await sleep(200); await p.keyboard.press("Enter"); await sleep(400);
+    ok((await p.$$(".tab")).length === 2, "reabrir pestaña cerrada");
+    // Papelera con deshacer + favoritos
+    await p.click('[data-act="drawer"]'); await sleep(200);
+    await p.click('.ex-row[data-path="Bienvenida/index.html"] .ex-more'); await p.click('.sheet-item:has-text("Eliminar")');
+    await toastHas("eliminado", 5000);
+    const gone = await p.evaluate(() => !JSON.parse(localStorage.getItem("aurelius.mobile.mockfs"))["Bienvenida/index.html"]);
+    await p.click(".toast-action"); await sleep(600);
+    const back = await p.evaluate(() => Boolean(JSON.parse(localStorage.getItem("aurelius.mobile.mockfs"))["Bienvenida/index.html"]));
+    ok(gone && back, "borrar va a la papelera y se puede deshacer");
+    if (!(await p.isVisible(".ex-tree"))) await p.click('[data-act="drawer"]');
+    await sleep(200);
+    await p.click('.ex-row[data-path="Bienvenida/style.css"] .ex-more'); await p.click('.sheet-item:has-text("Añadir a favoritos")'); await sleep(200);
+    await p.evaluate(() => window.AureliusApp.back());
+    await p.click('[data-nav="home"]'); await sleep(500);
+    ok((await p.textContent(".home")).includes("Favoritos") && await p.isVisible('.file-card.fav:has-text("style.css")'), "favoritos en el inicio");
+    // Herramientas nuevas
+    const tool2 = async (id) => { await p.click('[data-nav="home"]'); await p.click('[data-home="tools"]'); await p.click(`[data-tool="${id}"]`); };
+    await tool2("calc"); await p.fill(".calc-in", "(0xff + 1) * 2"); await sleep(100);
+    ok((await p.$$eval(".calc-out code", (e) => e.map((x) => x.textContent).join(" "))) === "512 0x200 0b1000000000 0o1000", "calculadora de programador");
+    await tool2("jsonq"); await p.fill(".tool-text", '{"users":[{"name":"Ana"},{"name":"Luis"}]}'); await p.fill(".jq-path", "users[*].name"); await sleep(100);
+    ok((await p.textContent(".tool-result")).replace(/\s/g, "") === '["Ana","Luis"]', "consultar JSON");
+    await tool2("aes"); await p.fill(".aes-pass", "clave"); await p.fill(".tool-text", "secreto ñ"); await p.click('[data-aes="enc"]'); await sleep(1500);
+    const cipher = await p.textContent(".tool-result");
+    await p.fill(".tool-text", cipher); await p.click('[data-aes="dec"]'); await sleep(1500);
+    ok(cipher.startsWith("aurelius:aes1:") && (await p.textContent(".tool-result")) === "secreto ñ", "cifrar y descifrar AES");
+    await p.fill(".aes-pass", "otra"); await p.fill(".tool-text", cipher); await p.click('[data-aes="dec"]'); await sleep(1500);
+    ok((await p.textContent(".tool-result")).includes("Contraseña incorrecta"), "AES con contraseña incorrecta");
+    await tool2("md2html"); await p.fill(".tool-text", "# Hola\n\n**negrita** y [enlace](https://x.dev)"); await p.click('[data-run="0"]');
+    const html = await p.textContent(".tool-result");
+    ok(html.includes("<h1>Hola</h1>") && html.includes('<a href="https://x.dev">enlace</a>'), "Markdown → HTML");
+    await tool2("scale"); await sleep(100);
+    ok((await p.$$(".sc-sw")).length === 11, "escala de colores 50–950");
+    await tool2("shadow"); await sleep(100);
+    ok((await p.textContent(".tool-result")).startsWith("box-shadow:"), "generador de sombras");
 
     // Búsqueda en el proyecto
     await p.click('[data-nav="search"]'); await p.fill(".search-input", "clicks"); await sleep(800);

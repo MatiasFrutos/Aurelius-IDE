@@ -41,7 +41,9 @@ async function collect(page, dict) {
     }
     return out;
   });
-  return texts.filter((t) => KEYS.has(t) && dict[t] && dict[t] !== t);
+  // Un texto que ya es una traducción válida (p. ej. «Recortar» en portugués) no cuenta.
+  const values = new Set(Object.values(dict));
+  return texts.filter((t) => KEYS.has(t) && dict[t] && dict[t] !== t && !values.has(t));
 }
 
 async function tour(page, lang, dict) {

@@ -24,7 +24,7 @@ Los recursos gráficos están en esta carpeta y se regeneran con
 ## 2. Descripción breve (máx. 80 caracteres)
 
 ```
-Editor de código para Android con Git, IA, vista previa y 24 herramientas
+Editor de código para Android con Git, IA, vista previa y 32 herramientas
 ```
 
 ## 3. Descripción completa (máx. 4000 caracteres)
@@ -60,8 +60,8 @@ Aurelius IDE convierte tu Android en un entorno de desarrollo de verdad. Escribe
 • Markdown renderizado y JavaScript con consola integrada.
 • Terminal con la shell de Android y colores ANSI.
 
-✦ 24 HERRAMIENTAS PARA DESARROLLADORES (SIN CONEXIÓN)
-Cliente HTTP para probar APIs, JSON (formatear, minificar, a TypeScript), CSV y tablas Markdown, YAML ⇄ JSON, formateador SQL, Base64, URL, hash (SHA-256, SHA-512, MD5), decodificador JWT, probador de expresiones regulares, explicador de cron, generador de QR, colores con contraste, gradientes CSS, unidades CSS, fechas y timestamps, UUID, contraseñas seguras, lorem ipsum, conversor de mayúsculas, bases numéricas y comparador de textos.
+✦ 32 HERRAMIENTAS PARA DESARROLLADORES (SIN CONEXIÓN)
+Cliente HTTP para probar APIs, JSON (formatear, minificar, a TypeScript), CSV y tablas Markdown, YAML ⇄ JSON, formateador SQL, Base64, URL, hash (SHA-256, SHA-512, MD5), decodificador JWT, probador de expresiones regulares, explicador de cron, generador de QR, colores con contraste, gradientes CSS, unidades CSS, fechas y timestamps, UUID, contraseñas seguras, lorem ipsum, conversor de mayúsculas, bases numéricas, comparador de textos, calculadora de programador, consultas JSON, Markdown → HTML, cifrado AES-GCM, imagen → Base64, escalas de color, sombras CSS y gestor de snippets.
 
 ✦ TUS PROYECTOS, BAJO TU CONTROL
 • Varios proyectos con explorador de archivos y menú contextual.
@@ -83,11 +83,11 @@ Aurelius IDE no recopila tus datos. Tus archivos se quedan en el almacenamiento 
 ## 4. Novedades de esta versión (máx. 500 caracteres)
 
 ```
-Versión 1.3
-• 12 idiomas: español, inglés, portugués, francés, alemán, italiano, polaco, turco, ruso, chino, japonés y coreano.
-• Exporta e importa tu configuración (ajustes, IA, Git…) en un archivo.
-• Fechas y la IA en tu idioma.
-• Git integrado, 24 herramientas, Emmet y formateo de SQL.
+Versión 1.4
+• 8 herramientas nuevas (32): calculadora de programador, consultas JSON, Markdown → HTML, cifrado AES, imagen → Base64, escalas de color y sombras CSS.
+• Snippets propios y tecla ⚡; barra de selección con copiar, envolver, mayúsculas e IA.
+• Papelera con «Deshacer», favoritos y menú de pestañas.
+• Markdown en vivo y más fluidez.
 ```
 
 ## 5. Recursos gráficos
@@ -108,7 +108,7 @@ Orden recomendado de las capturas de teléfono:
 4. `04-diff.jpg` — Revisa cada cambio antes de aplicarlo
 5. `05-git.jpg` — Git en tu bolsillo
 6. `06-preview.jpg` — Vista previa en vivo
-7. `07-tools.jpg` — 24 herramientas para desarrolladores
+7. `07-tools.jpg` — 32 herramientas para desarrolladores
 8. `08-palette.jpg` — Rápido como el escritorio
 
 ## 6. Clasificación de contenido (cuestionario IARC)
@@ -180,7 +180,7 @@ Requisitos técnicos ya cumplidos: `targetSdkVersion 35`, `minSdkVersion 24`, si
 
 **Short description:**
 ```
-Code editor for Android with Git, AI, live preview and 24 developer tools
+Code editor for Android with Git, AI, live preview and 32 developer tools
 ```
 
 **Full description (summary):**

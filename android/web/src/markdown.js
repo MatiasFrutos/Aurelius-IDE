@@ -1,6 +1,8 @@
 // Markdown mínimo y seguro (todo se escapa; no se interpreta HTML del texto).
 import { esc } from "./ui.js";
 
+let cleanMode = false;
+
 function inline(text) {
   let s = esc(text);
   const codes = [];
@@ -10,7 +12,7 @@ function inline(text) {
     .replace(/__([^_\n]+)__/g, "<strong>$1</strong>")
     .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
     .replace(/~~([^~\n]+)~~/g, "<del>$1</del>")
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="#" data-href="$2">$1</a>');
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, cleanMode ? '<a href="$2">$1</a>' : '<a href="#" data-href="$2">$1</a>');
   return s.replace(/\u0001(\d+)\u0001/g, (_, i) => `<code>${codes[Number(i)]}</code>`);
 }
 
@@ -18,7 +20,8 @@ function inline(text) {
  * Convierte Markdown en HTML. Los bloques de código se devuelven en `blocks`
  * y llevan data-block para enganchar acciones (copiar, insertar…).
  */
-export function render(md, { blockOffset = 0 } = {}) {
+export function render(md, { blockOffset = 0, clean = false } = {}) {
+  cleanMode = clean;
   const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
   const blocks = [];
   let html = "";
@@ -40,13 +43,14 @@ export function render(md, { blockOffset = 0 } = {}) {
       while (i < lines.length && !lines[i].trim().startsWith(marker)) code.push(lines[i++]);
       i++;
       const idx = blocks.push({ lang, code: code.join("\n") }) - 1 + blockOffset;
+      if (clean) { html += `<pre><code${lang ? ` class="language-${esc(lang)}"` : ""}>${esc(code.join("\n"))}</code></pre>\n`; continue; }
       html += `<div class="md-code" data-block="${idx}">
         <div class="md-code-head"><span>${esc(lang || "código")}</span><span class="md-code-actions"></span></div>
         <pre><code>${esc(code.join("\n"))}</code></pre></div>`;
       continue;
     }
     const h = line.match(/^(#{1,6})\s+(.*)$/);
-    if (h) { flush(); html += `<h${Math.min(6, h[1].length + 2)}>${inline(h[2])}</h${Math.min(6, h[1].length + 2)}>`; i++; continue; }
+    if (h) { flush(); const lv = clean ? h[1].length : Math.min(6, h[1].length + 2); html += `<h${lv}>${inline(h[2])}</h${lv}>`; i++; continue; }
     if (/^\s*([-*_])\s*\1\s*\1[\s\-*_]*$/.test(line)) { flush(); html += "<hr>"; i++; continue; }
     if (/^\s*>/.test(line)) {
       flush();

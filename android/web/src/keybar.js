@@ -1,12 +1,15 @@
 // Barra de teclas extra sobre el teclado: tabulador, flechas y símbolos de código.
 import * as editor from "./editor.js";
 import { settings } from "./store.js";
-import { haptic } from "./native.js";
+import { haptic, call } from "./native.js";
 import { icon } from "./icons.js";
-import { esc } from "./ui.js";
+import { esc, sheet, toast } from "./ui.js";
+import { forPath as snippetsFor } from "./snippets.js";
+import { t } from "./i18n.js";
 
 const KEYS = [
   { label: "⇥", cmd: "tab", title: "Tab" },
+  { icon: "zap", special: "snippets", title: "Snippets" },
   { icon: "left", cmd: "left", repeat: true },
   { icon: "down", cmd: "down", repeat: true },
   { icon: "up", cmd: "up", repeat: true },
@@ -29,17 +32,83 @@ const KEYS = [
   { icon: "keyboard-off", special: "hide", title: "Ocultar teclado" }
 ];
 
+// Acciones cuando hay texto seleccionado (sustituyen a la fila de teclas).
+const SEL = [
+  { icon: "copy", special: "copy", label: "Copiar" },
+  { icon: "scissors", special: "cut", label: "Cortar" },
+  { icon: "paste", special: "paste", label: "Pegar" },
+  { icon: "sparkles", special: "ai", label: "IA" },
+  { icon: "select", cmd: "selectNext", label: "Siguiente" },
+  { icon: "braces", special: "wrap", label: "Envolver" },
+  { icon: "type", special: "case", label: "Aa" },
+  { label: "//", cmd: "toggleComment", text2: "Comentar" },
+  { icon: "indent", cmd: "indentMore", label: "Sangrar" },
+  { icon: "trash", special: "del", label: "Borrar" },
+  { icon: "keyboard-off", special: "hide", label: "Ocultar" }
+];
+const ALL = [...KEYS, ...SEL];
+
+function keyHtml(k, i) {
+  if (k.sep) return `<span class="kb-sep"></span>`;
+  const face = k.icon ? icon(k.icon, 17) : esc(k.label || k.text || (k.pair ? k.pair[0] + k.pair[1] : ""));
+  return `<button class="kb-key ${k.text || k.pair ? "sym" : ""}" data-i="${i}" title="${esc(k.title || k.text || (k.pair ? k.pair.join("") : ""))}" tabindex="-1">${face}</button>`;
+}
+
+function selHtml(k, i) {
+  // Las teclas no pasan por la traducción automática (llevan símbolos): se traducen aquí.
+  const face = k.icon ? icon(k.icon, 15) : `<b class="mono">${esc(k.label)}</b>`;
+  const text = k.icon ? k.label : k.text2;
+  const title = k.label === "Aa" ? "Aa" : t(k.label || k.text2 || "");
+  return `<button class="kb-key kb-act" data-i="${i}" title="${esc(title)}" aria-label="${esc(t(k.text2 || k.label || ""))}" tabindex="-1">${face}${text && text !== "Aa" ? `<span>${esc(t(text))}</span>` : ""}</button>`;
+}
+
+async function special(k) {
+  const sel = editor.selection();
+  switch (k.special) {
+    case "hide": editor.blur(); return;
+    case "copy": await call("clipboard.set", { text: sel }); toast(t("Copiado"), { ms: 900 }); return;
+    case "cut": await call("clipboard.set", { text: sel }); editor.deleteSelection(); return;
+    case "paste": { const text = await call("clipboard.get").catch(() => ""); if (text) editor.insert(text); return; }
+    case "case": editor.transformSelection((x) => (x === x.toUpperCase() ? x.toLowerCase() : x.toUpperCase())); return;
+    case "del": editor.deleteSelection(); return;
+    case "wrap": {
+      const pair = await sheet({
+        title: t("Envolver selección"),
+        items: [["( )", "(", ")"], ["[ ]", "[", "]"], ["{ }", "{", "}"], ['" "', '"', '"'], ["' '", "'", "'"], ["` `", "`", "`"], ["<div>", "<div>", "</div>"], ["<span>", "<span>", "</span>"], ["/* */", "/* ", " */"]]
+          .map(([label, a, b]) => ({ label, raw: true, value: [a, b], icon: "braces" }))
+      });
+      if (pair) editor.wrapSelection(pair[0], pair[1]);
+      return;
+    }
+    case "ai": document.dispatchEvent(new CustomEvent("aurelius:ai-selection")); return;
+    case "snippets": {
+      const list = snippetsFor(editor.active());
+      const choice = await sheet({
+        title: t("Snippets"),
+        items: [
+          ...list.map((sn) => ({ label: `${sn.prefix} — ${t(sn.name)}`, raw: true, value: sn, icon: "zap" })),
+          ...(list.length ? ["-"] : []),
+          { label: t("Mis snippets…"), value: "manage", icon: "settings" }
+        ]
+      });
+      if (choice === "manage") document.dispatchEvent(new CustomEvent("aurelius:tool", { detail: { id: "snippets" } }));
+      else if (choice) editor.insertSnippet(choice.body);
+      return;
+    }
+    default: return;
+  }
+}
+
 export function init(el) {
-  el.innerHTML = `<div class="kb-scroll">${KEYS.map((k, i) => k.sep
-    ? `<span class="kb-sep"></span>`
-    : `<button class="kb-key ${k.text || k.pair ? "sym" : ""}" data-i="${i}" title="${esc(k.title || k.text || (k.pair ? k.pair.join("") : ""))}" tabindex="-1">${k.icon ? icon(k.icon, 17) : esc(k.label || k.text || (k.pair ? k.pair[0] + k.pair[1] : ""))}</button>`).join("")}</div>`;
+  el.innerHTML = `<div class="kb-scroll kb-keys">${KEYS.map(keyHtml).join("")}</div>
+    <div class="kb-scroll kb-sel">${SEL.map((k, j) => selHtml(k, KEYS.length + j)).join("")}</div>`;
 
   let repeatTimer = 0;
   let repeatDelay = 0;
   const stop = () => { clearTimeout(repeatDelay); clearInterval(repeatTimer); };
 
   const fire = (k) => {
-    if (k.special === "hide") { editor.blur(); return; }
+    if (k.special) { special(k); return; }
     if (k.cmd) editor.run(k.cmd);
     else if (k.pair) editor.insertPair(k.pair[0], k.pair[1]);
     else if (k.text) editor.insert(k.text);
@@ -53,7 +122,7 @@ export function init(el) {
     const b = e.target.closest(".kb-key");
     if (!b) return;
     e.preventDefault();
-    const k = KEYS[Number(b.dataset.i)];
+    const k = ALL[Number(b.dataset.i)];
     pressed = { b, k };
     b.classList.add("down");
     if (k.repeat) {
@@ -76,5 +145,5 @@ export function init(el) {
   el.addEventListener("pointercancel", (e) => release(e, false));
   el.addEventListener("contextmenu", (e) => e.preventDefault());
   // Al desplazar la barra horizontalmente no se repite la tecla.
-  el.querySelector(".kb-scroll").addEventListener("scroll", stop, { passive: true });
+  for (const sc of el.querySelectorAll(".kb-scroll")) sc.addEventListener("scroll", stop, { passive: true });
 }

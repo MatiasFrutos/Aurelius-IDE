@@ -219,7 +219,7 @@ async function feature(browser, rawPng) {
     <div class="logo"><svg viewBox="0 0 108 108"><defs><linearGradient id="g" x1="36" y1="74" x2="72" y2="38" gradientUnits="userSpaceOnUse"><stop stop-color="#38BDF8"/><stop offset="1" stop-color="#A78BFA"/></linearGradient></defs><path d="M33 79 L54 33 L75 79" stroke="url(#g)" stroke-width="9.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><rect x="44" y="59.5" width="20" height="6.2" rx="3.1" fill="#E9ECF4"/></svg></div>
     <h1>Aurelius IDE</h1>
     <p>Programa en Android con un editor de verdad: Git, IA y vista previa en vivo.</p>
-    <div class="chips"><span>Git</span><span>IA</span><span>24 herramientas</span><span>Sin conexión</span></div>
+    <div class="chips"><span>Git</span><span>IA</span><span>32 herramientas</span><span>Sin conexión</span></div>
     <div class="phone"><img src="${img}"/></div>
   </body></html>`);
   await page.screenshot({ path: path.join(OUT, "feature-graphic.jpg"), type: "jpeg", quality: 92 });
@@ -241,9 +241,9 @@ async function phone(browser) {
   await open(page, "cart.js");
   await page.click('[data-act="palette"]'); await page.keyboard.type(":17"); await page.keyboard.press("Enter"); await sleep(300);
   await page.keyboard.press("End");
-  await page.evaluate(() => { document.querySelector(".cm-scroller").scrollTop = 0; document.body.classList.add("kb-open", "show-keybar"); });
+  await page.evaluate(() => { document.querySelector(".cm-scroller").scrollTop = 0; window.__aurNative.event("insets", "{\"keyboard\":true}"); });
   shots.editor = await shot("editor", true);
-  await page.evaluate(() => document.body.classList.remove("kb-open", "show-keybar"));
+  await page.evaluate(() => window.__aurNative.event("insets", "{\"keyboard\":false}"));
 
   await page.click('[data-nav="ai"]');
   await page.click('[data-skill="explain"]');
@@ -297,7 +297,7 @@ async function phone(browser) {
     ["diff", "Revisa <span>cada cambio</span> antes de aplicarlo", "Diferencias claras para la IA, el historial local y Git."],
     ["git", "<span>Git</span> en tu bolsillo", "Clona, haz commit, push y pull con GitHub o GitLab."],
     ["preview", "Vista previa <span>en vivo</span>", "Tus webs se recargan solas al guardar. Markdown y JavaScript con consola."],
-    ["tools", "<span>24 herramientas</span> para desarrolladores", "Cliente HTTP, JSON, regex, JWT, SQL, QR, colores y más. Sin conexión."],
+    ["tools", "<span>32 herramientas</span> para desarrolladores", "Cliente HTTP, JSON, regex, JWT, SQL, QR, colores y más. Sin conexión."],
     ["palette", "Rápido como el <span>escritorio</span>", "Paleta de comandos, ir a símbolo, temas claro y oscuro, atajos de teclado."]
   ];
   let i = 1;
