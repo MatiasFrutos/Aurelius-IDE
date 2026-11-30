@@ -199,7 +199,7 @@ body[data-view="preview"] .run-btn.show { display: grid; }
 .bottomnav {
   grid-area: nav;
   display: grid; grid-template-columns: repeat(5, 1fr);
-  height: var(--nav-h);
+  min-height: var(--nav-h); padding: 4px 0;
   background: var(--bg-panel);
   border-top: 1px solid var(--line);
 }
@@ -210,10 +210,11 @@ body[data-view="preview"] .run-btn.show { display: grid; }
 }
 .bottomnav button .ic { transition: transform 0.15s var(--ease); }
 .bottomnav button.on { color: var(--text); }
-.bottomnav button.on::before {
-  content: ""; position: absolute; top: 7px; width: 48px; height: 30px; border-radius: 15px;
-  background: var(--accent-faint); z-index: -1;
+.bottomnav .nav-ic {
+  display: grid; place-items: center; width: 52px; height: 30px; border-radius: 15px;
+  font-style: normal; transition: background-color 0.2s var(--ease);
 }
+.bottomnav button.on .nav-ic { background: var(--accent-faint); animation: navPill 0.28s var(--spring); }
 .bottomnav button.on .ic { color: var(--accent); }
 .bottomnav button { z-index: 0; }
 .bottomnav button:active .ic { transform: scale(0.9); }
@@ -700,8 +701,7 @@ body { font-feature-settings: "cv11", "ss01"; }
 /* Barra superior y navegación */
 .topbar { box-shadow: 0 1px 0 var(--line), 0 6px 18px -14px #000; border-bottom: 0; z-index: 3; position: relative; }
 .bottomnav { box-shadow: 0 -1px 0 var(--line); border-top: 0; }
-.bottomnav button.on::before { animation: navPill 0.28s var(--spring); }
-@keyframes navPill { from { transform: scaleX(0.4); opacity: 0; } }
+@keyframes navPill { from { transform: scaleX(0.55); background-color: transparent; } }
 .bottomnav button span { font-weight: 500; }
 .bottomnav button.on span { font-weight: 650; }
 

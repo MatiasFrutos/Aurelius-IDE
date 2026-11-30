@@ -85,11 +85,11 @@ function shell() {
       </main>
       <div class="keybar" id="keybar"></div>
       <nav class="bottomnav">
-        <button data-nav="home">${icon("home", 21)}<span>Inicio</span></button>
-        <button data-nav="editor">${icon("code", 21)}<span>Editor</span></button>
-        <button data-nav="search">${icon("search", 21)}<span>Buscar</span></button>
-        <button data-nav="terminal">${icon("terminal", 21)}<span>Terminal</span></button>
-        <button data-nav="ai">${icon("sparkles", 21)}<span>IA</span></button>
+        <button data-nav="home"><i class="nav-ic">${icon("home", 21)}</i><span>Inicio</span></button>
+        <button data-nav="editor"><i class="nav-ic">${icon("code", 21)}</i><span>Editor</span></button>
+        <button data-nav="search"><i class="nav-ic">${icon("search", 21)}</i><span>Buscar</span></button>
+        <button data-nav="terminal"><i class="nav-ic">${icon("terminal", 21)}</i><span>Terminal</span></button>
+        <button data-nav="ai"><i class="nav-ic">${icon("sparkles", 21)}</i><span>IA</span></button>
       </nav>
     </div>`);
 }
