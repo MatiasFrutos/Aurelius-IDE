@@ -6,11 +6,13 @@ import * as editor from "./editor.js";
 import { call, httpStream } from "./native.js";
 import { showDiff } from "./diff.js";
 import { icon } from "./icons.js";
-import { $, esc, toast, dialog, confirm, sheet } from "./ui.js";
+import { $, esc, toast, dialog, confirm, sheet, joinPath } from "./ui.js";
 import { fs as nfs, bytesToB64 } from "./native.js";
 import { session } from "./store.js";
 import { render as renderMd } from "./markdown.js";
 import { userSnippets, saveUserSnippets, LANG_OPTIONS, groupOf } from "./snippets.js";
+import * as X from "./tools-extra.js";
+import "./tools-extra.css";
 
 /* ------------------------------------------------------------------ */
 /* Utilidades                                                          */
@@ -446,6 +448,14 @@ const TOOLS = [
   { id: "scale", name: "Escala de colores", icon: "swatch", desc: "Tonos 50–950 desde un color", custom: "scale" },
   { id: "shadow", name: "Sombras CSS", icon: "box", desc: "Diseña box-shadow", custom: "shadow" },
   { id: "snippets", name: "Mis snippets", icon: "zap", desc: "Fragmentos de código propios", custom: "snippets" },
+  { id: "curl", name: "cURL → código", icon: "terminal", desc: "fetch, axios, Python, Node y HTTPie", custom: "curl" },
+  { id: "gitignore", name: ".gitignore", icon: "branch", desc: "Combina plantillas por tecnología", custom: "gitignore" },
+  { id: "docker", name: "Docker", icon: "layers", desc: "Dockerfile, compose y .dockerignore", custom: "docker" },
+  { id: "chmod", name: "Permisos chmod", icon: "unlock", desc: "Octal ⇄ rwx con bits especiales", custom: "chmod" },
+  { id: "httpcodes", name: "Códigos HTTP", icon: "server", desc: "Qué significa cada estado", custom: "httpcodes" },
+  { id: "mock", name: "Datos de prueba", icon: "wand", desc: "JSON, CSV o SQL con datos falsos", custom: "mock" },
+  { id: "tz", name: "Zonas horarias", icon: "globe", desc: "La misma hora en todo el mundo", custom: "tz" },
+  { id: "semver", name: "Versiones semver", icon: "rocket", desc: "Rangos, comparar e incrementar", custom: "semver" },
   { id: "cron", name: "Cron", icon: "timer", desc: "Explica y calcula próximas ejecuciones", custom: "cron" },
   { id: "qr", name: "Código QR", icon: "qr", desc: "Genera QR de URL o texto", custom: "qr" },
   { id: "gradient", name: "Gradientes CSS", icon: "brush", desc: "Diseña y copia el CSS", custom: "gradient" },
@@ -1127,6 +1137,408 @@ const CUSTOM = {
     draw();
   },
 
+  curl(body) {
+    const KEY = "aurelius.mobile.curl.v1";
+    let target = "fetch";
+    try { target = localStorage.getItem(KEY) || "fetch"; } catch { /* nada */ }
+    if (!X.CURL_TARGETS.some(([id]) => id === target)) target = "fetch";
+    body.innerHTML = `
+      ${inputBox("curl https://api.ejemplo.com -H 'Accept: application/json'", 6)}
+      <div class="seg xt-seg">${X.CURL_TARGETS.map(([id, label]) => `<button data-cu="${id}" class="${id === target ? "on" : ""}" data-no-i18n>${label}</button>`).join("")}</div>
+      <div class="http-meta cu-meta"></div>
+      <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>`;
+    const ta = $("textarea", body), out = $(".tool-result", body), meta = $(".cu-meta", body);
+    const sel = editor.selection();
+    ta.value = sel && /^\s*(\$\s+)?curl\s/.test(sel) ? sel.trim() : `curl -X POST https://api.ejemplo.com/v1/usuarios \\\n  -H 'Content-Type: application/json' \\\n  -H 'Authorization: Bearer TOKEN' \\\n  -d '{"nombre": "Ana", "edad": 30, "activo": true}'`;
+    let result = "";
+    const run = () => {
+      if (!ta.value.trim()) { result = ""; out.textContent = ""; out.classList.remove("err"); meta.innerHTML = ""; return; }
+      try {
+        const req = X.parseCurl(ta.value);
+        result = X.curlToCode(req, target);
+        out.classList.remove("err");
+        out.textContent = result;
+        let host = req.url;
+        try { const u = new URL(req.url); host = u.host + u.pathname; } catch { /* nada */ }
+        const tags = [tt("{0} cabeceras", req.headers.length)];
+        if (req.json) tags.push(tt("cuerpo JSON"));
+        else if (req.form.length) tags.push(tt("formulario"));
+        else if (req.body !== null) tags.push(tt("cuerpo"));
+        if (req.auth) tags.push(tt("auth básica"));
+        const cls = req.method === "GET" || req.method === "HEAD" ? "ok" : req.method === "DELETE" ? "bad" : "warn";
+        meta.innerHTML = `<span class="http-status ${cls}" data-no-i18n>${esc(req.method)}</span><span class="cu-host" data-no-i18n>${esc(host)}</span>${tags.map((x) => `<span>${esc(x)}</span>`).join("")}`;
+      } catch (err) {
+        result = "";
+        meta.innerHTML = "";
+        out.classList.add("err");
+        out.textContent = tr(err.message);
+      }
+    };
+    ta.addEventListener("input", run);
+    wireInput(body, run);
+    wireOutput(body, () => result);
+    body.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-cu]");
+      if (!b) return;
+      target = b.dataset.cu;
+      try { localStorage.setItem(KEY, target); } catch { /* nada */ }
+      for (const x of body.querySelectorAll("[data-cu]")) x.classList.toggle("on", x === b);
+      run();
+    });
+    run();
+  },
+
+  gitignore(body) {
+    const KEY = "aurelius.mobile.gitignore.v1";
+    let on = ["node", "builds", "env", "logs", "macos", "windows", "vscode"];
+    try { on = JSON.parse(localStorage.getItem(KEY)) || on; } catch { /* nada */ }
+    body.innerHTML = `
+      <div class="xt-chips">${X.GITIGNORE.map((s) => `<button class="chip ${on.includes(s.id) ? "on" : ""}" data-gi="${s.id}">${icon("check", 14)}${esc(s.name)}</button>`).join("")}</div>
+      <div class="tool-actions"><button class="btn small" data-gi-act="detect">${icon("scan", 15)} Detectar en el proyecto</button><button class="btn small ghost" data-gi-act="none">Ninguno</button></div>
+      <div class="tool-out"><pre class="tool-result mono" data-empty="Elige al menos una tecnología"></pre>${ioButtons()}</div>
+      <button class="btn primary xt-wide" data-gi-act="write">${icon("file-plus", 17)} Crear .gitignore en el proyecto</button>`;
+    let result = "";
+    const run = () => {
+      try { localStorage.setItem(KEY, JSON.stringify(on)); } catch { /* nada */ }
+      for (const c of body.querySelectorAll("[data-gi]")) c.classList.toggle("on", on.includes(c.dataset.gi));
+      result = X.gitignoreFor(on);
+      $(".tool-result", body).textContent = result;
+    };
+    const detect = async () => {
+      if (!session.project) return toast(tt("Abre un proyecto primero"));
+      const names = new Set((await nfs.list(session.project).catch(() => [])).map((e) => e.name));
+      const any = (...xs) => xs.some((x) => names.has(x));
+      const found = new Set(["env", "logs"]);
+      if (any("package.json")) found.add("node");
+      if ([...names].some((n) => /^(vite|next|nuxt|astro|svelte)\.config\./.test(n)) || any("index.html")) found.add("builds");
+      if (any("requirements.txt", "pyproject.toml", "setup.py", "Pipfile")) found.add("python");
+      if (any("Cargo.toml")) found.add("rust");
+      if (any("go.mod")) found.add("go");
+      if (any("build.gradle", "build.gradle.kts", "pom.xml", "settings.gradle", "settings.gradle.kts")) found.add("java");
+      if (any("gradlew") && any("app")) found.add("android");
+      if (any("src-tauri")) { found.add("tauri"); found.add("rust"); }
+      if (any("Dockerfile", "docker-compose.yml", "compose.yml")) found.add("docker");
+      if (any(".vscode")) found.add("vscode");
+      if (any(".idea")) found.add("jetbrains");
+      on = [...new Set([...on.filter((id) => ["macos", "windows", "linux", "vscode", "jetbrains"].includes(id)), ...found])];
+      run();
+      toast(tt("Detectado: {0}", X.GITIGNORE.filter((s) => found.has(s.id)).map((s) => s.name).join(", ")));
+    };
+    body.addEventListener("click", async (e) => {
+      const c = e.target.closest("[data-gi]");
+      if (c) { const id = c.dataset.gi; on = on.includes(id) ? on.filter((x) => x !== id) : [...on, id]; run(); return; }
+      const act = e.target.closest("[data-gi-act]")?.dataset.giAct;
+      if (act === "none") { on = []; run(); }
+      if (act === "detect") detect();
+      if (act === "write") {
+        if (!result) return toast(tt("Elige al menos una tecnología"));
+        writeProjectFiles({ ".gitignore": result });
+      }
+    });
+    wireOutput(body, () => result);
+    run();
+  },
+
+  docker(body) {
+    const KEY = "aurelius.mobile.docker.v1";
+    const OPTS = [["multiStage", "Multi-stage", "Imagen final más pequeña"], ["nonRoot", "Usuario no root", "Más seguro"], ["healthcheck", "Healthcheck", "Comprobación de salud"], ["compose", "docker-compose", "Archivo de servicios"], ["postgres", "Postgres", "Base de datos en compose"], ["redis", "Redis", "Caché en compose"]];
+    let o = { stack: "node", port: 3000, multiStage: true, nonRoot: true, healthcheck: true, compose: true, postgres: false, redis: false };
+    try { o = { ...o, ...JSON.parse(localStorage.getItem(KEY)) }; } catch { /* nada */ }
+    let tab = "dockerfile";
+    body.innerHTML = `
+      <div class="gen-opts">
+        <label class="set-row"><span><b>Tecnología</b></span><select class="field-like xt-select dk-stack">${X.DOCKER_STACKS.map((s) => `<option value="${s.id}" ${s.id === o.stack ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select></label>
+        <label class="set-row"><span><b>Puerto</b><small>En el que escucha la app</small></span><input class="field-like mono dk-port xt-num" inputmode="numeric" maxlength="5" value="${Number(o.port) || 3000}"/></label>
+        <div class="xt-checks">${OPTS.map(([k, label, hint]) => `<label class="check-field"><input type="checkbox" data-dk="${k}" ${o[k] ? "checked" : ""}/><span>${label}<small>${hint}</small></span></label>`).join("")}</div>
+      </div>
+      <div class="seg xt-seg dk-tabs"><button data-dk-tab="dockerfile" class="on" data-no-i18n>Dockerfile</button><button data-dk-tab="compose" data-no-i18n>compose.yml</button><button data-dk-tab="dockerignore" data-no-i18n>.dockerignore</button></div>
+      <div class="tool-out"><pre class="tool-result mono" data-empty="Activa docker-compose para generar este archivo"></pre>${ioButtons()}</div>
+      <button class="btn primary xt-wide" data-dk-write>${icon("file-plus", 17)} Crear archivos en el proyecto</button>`;
+    let files = {};
+    const run = () => {
+      o.stack = $(".dk-stack", body).value;
+      o.port = Number($(".dk-port", body).value.replace(/\D/g, "")) || X.DOCKER_STACKS.find((s) => s.id === o.stack).port;
+      for (const cb of body.querySelectorAll("[data-dk]")) o[cb.dataset.dk] = cb.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* nada */ }
+      files = X.dockerFiles(o);
+      $(".tool-result", body).textContent = files[tab];
+    };
+    $(".dk-stack", body).addEventListener("change", () => {
+      $(".dk-port", body).value = X.DOCKER_STACKS.find((s) => s.id === $(".dk-stack", body).value).port;
+      run();
+    });
+    body.addEventListener("input", (e) => { if (!e.target.closest(".dk-stack")) run(); });
+    body.addEventListener("click", (e) => {
+      const t = e.target.closest("[data-dk-tab]");
+      if (t) { tab = t.dataset.dkTab; for (const x of body.querySelectorAll("[data-dk-tab]")) x.classList.toggle("on", x === t); run(); }
+      if (e.target.closest("[data-dk-write]")) {
+        const out = { Dockerfile: files.dockerfile, ".dockerignore": files.dockerignore };
+        if (files.compose) out["compose.yml"] = files.compose;
+        writeProjectFiles(out);
+      }
+    });
+    wireOutput(body, () => files[tab]);
+    run();
+  },
+
+  chmod(body) {
+    const WHO = [["Propietario", 6], ["Grupo", 3], ["Otros", 0]];
+    const PERM = [["r", 4], ["w", 2], ["x", 1]];
+    const PRESETS = [["644", "archivos"], ["755", "ejecutables y carpetas"], ["600", "privado"], ["700", "carpeta privada"], ["400", "solo lectura"], ["777", "todos (inseguro)"]];
+    let mode = 0o755;
+    body.innerHTML = `
+      <div class="cm-show"></div>
+      <div class="cm-grid">
+        <span></span><b>Lectura</b><b>Escritura</b><b>Ejecución</b>
+        ${WHO.map(([who, sh]) => `<span>${who}</span>${PERM.map(([p, v]) => `<button class="cm-bit mono" data-bit="${v << sh}" aria-label="${p}">${p}</button>`).join("")}`).join("")}
+      </div>
+      <div class="xt-chips">${[["setuid", 0o4000], ["setgid", 0o2000], ["sticky", 0o1000]].map(([n, v]) => `<button class="chip" data-bit="${v}" data-no-i18n>${icon("check", 14)}${n}</button>`).join("")}</div>
+      <div class="xt-fields">
+        <label class="xt-field"><small>Octal</small><input class="field-like mono cm-oct" inputmode="numeric" maxlength="4" autocapitalize="off" spellcheck="false"/></label>
+        <label class="xt-field"><small>Simbólico</small><input class="field-like mono cm-sym" maxlength="10" autocapitalize="off" autocorrect="off" spellcheck="false"/></label>
+      </div>
+      <div class="color-values cm-out"></div>
+      <p class="xt-label">Habituales</p>
+      <div class="xt-chips">${PRESETS.map(([m, d]) => `<button class="chip" data-cm="${m}"><code data-no-i18n>${m}</code><small>${d}</small></button>`).join("")}</div>`;
+    const oct = $(".cm-oct", body), sym = $(".cm-sym", body);
+    const draw = (from) => {
+      for (const b of body.querySelectorAll("[data-bit]")) b.classList.toggle("on", Boolean(mode & Number(b.dataset.bit)));
+      const o = X.modeToOctal(mode), s = X.modeToSymbolic(mode);
+      if (from !== "oct") oct.value = o;
+      if (from !== "sym") sym.value = s;
+      oct.classList.remove("bad"); sym.classList.remove("bad");
+      $(".cm-show", body).innerHTML = `<b class="mono">${o}</b><span class="mono">${[0, 3, 6].map((i) => `<i>${s.slice(i, i + 3)}</i>`).join("")}</span>`;
+      $(".cm-out", body).innerHTML = [["Octal", `chmod ${o} archivo`], ["Simbólico", `chmod ${X.modeToChmodSymbolic(mode)} archivo`], ["ls -l", `-${s}`]]
+        .map(([k, v]) => `<button class="kv" data-copy="${esc(v)}"><span>${k}</span><code>${esc(v)}</code>${icon("copy", 14)}</button>`).join("");
+    };
+    oct.addEventListener("input", () => { const m = X.modeFromOctal(oct.value); if (m === null) { oct.classList.add("bad"); return; } mode = m; draw("oct"); });
+    sym.addEventListener("input", () => { const m = X.modeFromSymbolic(sym.value); if (m === null) { sym.classList.add("bad"); return; } mode = m; draw("sym"); });
+    body.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-bit]");
+      if (b) { mode ^= Number(b.dataset.bit); draw(); return; }
+      const p = e.target.closest("[data-cm]");
+      if (p) { mode = X.modeFromOctal(p.dataset.cm); draw(); return; }
+      const cp = e.target.closest("[data-copy]");
+      if (cp) { await call("clipboard.set", { text: cp.dataset.copy }); toast(tt("Copiado")); }
+    });
+    draw();
+  },
+
+  httpcodes(body) {
+    let cls = 0;
+    body.innerHTML = `
+      <div class="search-box">${icon("search", 16)}<input class="hc-q" type="search" placeholder="Buscar por número o texto…" autocapitalize="off" autocorrect="off" spellcheck="false"/></div>
+      <div class="seg xt-seg hc-cls"><button data-hc="0" class="on">Todos</button>${[1, 2, 3, 4, 5].map((c) => `<button data-hc="${c}" data-no-i18n>${c}xx</button>`).join("")}</div>
+      <div class="hc-list"></div>`;
+    const q = $(".hc-q", body);
+    const norm = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    const run = () => {
+      const term = norm(q.value.trim());
+      const rows = X.HTTP_CODES.filter(([code, phrase, name, desc]) => (!cls || Math.floor(code / 100) === cls)
+        && (!term || norm(`${code} ${phrase} ${name} ${desc} ${tt(name)} ${tt(desc)}`).includes(term)));
+      let html = "", last = 0;
+      for (const [code, phrase, name, desc] of rows) {
+        const c = Math.floor(code / 100);
+        if (c !== last) { html += `<p class="xt-label hc-group"><span data-no-i18n>${c}xx</span> · <span>${X.HTTP_CLASSES[c]}</span></p>`; last = c; }
+        html += `<button class="hc-row" data-code="${code}"><span class="hc-badge c${c}" data-no-i18n>${code}</span><div><b>${esc(name)}</b><small><i data-no-i18n>${esc(phrase)}</i> · <span>${esc(desc)}</span></small></div></button>`;
+      }
+      $(".hc-list", body).innerHTML = html || `<p class="muted small-note">Sin resultados.</p>`;
+    };
+    q.addEventListener("input", run);
+    body.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-hc]");
+      if (b) { cls = Number(b.dataset.hc); for (const x of body.querySelectorAll("[data-hc]")) x.classList.toggle("on", x === b); run(); return; }
+      const r = e.target.closest("[data-code]");
+      if (r) { await call("clipboard.set", { text: r.dataset.code }); toast(`${tt("Copiado")} ${r.dataset.code}`); }
+    });
+    run();
+  },
+
+  mock(body) {
+    let fmt = "json", rows = [], result = "";
+    body.innerHTML = `
+      ${inputBox('{"id": "uuid", "nombre": "name"}', 9)}
+      <details class="http-more"><summary>Tipos disponibles</summary><div class="xt-chips xt-types">${X.MOCK_TYPES.map((t) => `<button class="chip mono" data-mt="${t}" data-no-i18n>${t}</button>`).join("")}</div><p class="muted small-note">Toca un tipo para copiarlo. Admite objetos anidados y listas con ["tipo", n].</p></details>
+      <div class="gen-opts">
+        <label class="set-row"><span><b>Registros</b></span><input type="range" min="1" max="100" value="10" class="gen-n"/><output class="mono">10</output></label>
+        <label class="set-row"><span><b>Tabla SQL</b></span><input class="field-like mono mk-table xt-num-wide" value="usuarios" autocapitalize="off" autocorrect="off" spellcheck="false"/></label>
+      </div>
+      <div class="tool-actions"><div class="seg xt-seg mk-fmt"><button data-mk="json" class="on" data-no-i18n>JSON</button><button data-mk="csv" data-no-i18n>CSV</button><button data-mk="sql" data-no-i18n>SQL INSERT</button></div><button class="btn primary xt-gen" data-mk-gen>${icon("refresh", 16)} Generar</button></div>
+      <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>`;
+    const ta = $("textarea", body), out = $(".tool-result", body);
+    ta.value = X.MOCK_TEMPLATE;
+    const render = () => {
+      result = fmt === "csv" ? toCsv(rows) : fmt === "sql" ? X.toSqlInsert(rows, $(".mk-table", body).value.trim() || "tabla") : JSON.stringify(rows, null, 2);
+      out.classList.remove("err");
+      out.textContent = result;
+    };
+    const gen = () => {
+      const n = Number($(".gen-n", body).value);
+      $("output", body).textContent = n;
+      try {
+        rows = X.mockRecords(ta.value, n);
+        render();
+      } catch (err) {
+        rows = []; result = "";
+        out.classList.add("err");
+        out.textContent = err instanceof SyntaxError ? tt("Plantilla JSON no válida: {0}", jsonError(ta.value, err)) : tr(err.message);
+      }
+    };
+    ta.addEventListener("input", gen);
+    $(".gen-n", body).addEventListener("input", gen);
+    $(".mk-table", body).addEventListener("input", () => { if (rows.length) render(); });
+    wireInput(body, gen);
+    wireOutput(body, () => result);
+    body.addEventListener("click", async (e) => {
+      const f = e.target.closest("[data-mk]");
+      if (f) { fmt = f.dataset.mk; for (const x of body.querySelectorAll("[data-mk]")) x.classList.toggle("on", x === f); if (rows.length) render(); return; }
+      if (e.target.closest("[data-mk-gen]")) gen();
+      const t = e.target.closest("[data-mt]");
+      if (t) { await call("clipboard.set", { text: t.dataset.mt }); toast(`${tt("Copiado")} ${t.dataset.mt}`); }
+    });
+    gen();
+  },
+
+  tz(body) {
+    const KEY = "aurelius.mobile.tz.v1";
+    let extra = [];
+    try { extra = (JSON.parse(localStorage.getItem(KEY)) || []).filter(X.isValidZone); } catch { /* nada */ }
+    const local = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const zones = () => [...new Set([...X.TZ_DEFAULT, ...extra])];
+    const all = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+    const city = (z) => (z === "UTC" ? "UTC" : z.split("/").pop().replace(/_/g, " "));
+    const pad = (n) => String(n).padStart(2, "0");
+    const srcOptions = () => [...new Set([local, ...zones()])].map((z) => `<option value="${esc(z)}" data-raw>${esc(z === local ? `${city(z)} · ${tt("local")}` : city(z))}</option>`).join("");
+    body.innerHTML = `
+      <div class="http-line"><input type="datetime-local" class="field-like mono tz-dt"/><button class="btn xt-tall" data-tz="now">Ahora</button></div>
+      <label class="set-row"><span><b>Zona de origen</b><small class="tz-src-name mono" data-no-i18n></small></span><select class="field-like xt-select tz-src">${srcOptions()}</select></label>
+      <div class="tz-note"></div>
+      <div class="tz-list"></div>
+      <div class="http-line"><input class="field-like mono tz-add" list="tz-all" placeholder="Añadir zona (p. ej. Europe/Paris)" autocapitalize="off" autocorrect="off" spellcheck="false"/><button class="btn xt-tall" data-tz="add">${icon("plus", 16)} Añadir</button></div>
+      <datalist id="tz-all">${all.map((z) => `<option value="${esc(z)}"></option>`).join("")}</datalist>`;
+    const dt = $(".tz-dt", body), src = $(".tz-src", body);
+    src.value = local;
+    const setNow = () => {
+      const w = X.wallIn(Date.now(), src.value);
+      dt.value = `${w.y}-${pad(w.mo)}-${pad(w.d)}T${pad(w.h)}:${pad(w.mi)}`;
+    };
+    const run = () => {
+      $(".tz-src-name", body).textContent = src.value;
+      const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(dt.value);
+      if (!m) { $(".tz-list", body).innerHTML = `<p class="muted small-note">Elige una fecha y hora.</p>`; return; }
+      const wall = { y: +m[1], mo: +m[2], d: +m[3], h: +m[4], mi: +m[5] };
+      const { ms, gap } = X.zonedToInstant(wall, src.value);
+      $(".tz-note", body).innerHTML = gap ? `<p class="xt-note">${esc(tt("Esa hora no existe en {0} por el cambio de horario; se usa la siguiente hora válida.", city(src.value)))}</p>` : "";
+      const L = locale();
+      const srcWall = X.wallIn(ms, src.value);
+      $(".tz-list", body).innerHTML = zones().map((z) => {
+        const w = X.wallIn(ms, z);
+        const diff = X.dayDiff(srcWall, w);
+        const off = X.formatOffset(X.tzOffset(ms, z));
+        const date = new Date(ms).toLocaleDateString(L, { timeZone: z, weekday: "short", day: "numeric", month: "short" });
+        const time = `${pad(w.h)}:${pad(w.mi)}`;
+        const copy = `${w.y}-${pad(w.mo)}-${pad(w.d)} ${time} (${z}, ${off})`;
+        return `<div class="tz-row ${z === src.value ? "src" : ""}" data-copy="${esc(copy)}" role="button" tabindex="0">
+          <div class="tz-main"><b data-no-i18n>${esc(city(z))}</b><small data-no-i18n>${off} · ${esc(z)}</small></div>
+          <div class="tz-time"><b class="mono">${time}</b><small data-no-i18n>${esc(date)}${diff ? `<em class="tz-day">${diff > 0 ? "+" : "−"}${Math.abs(diff)}</em>` : ""}</small></div>
+          ${extra.includes(z) ? `<button class="tz-del" data-del="${esc(z)}" aria-label="Quitar">${icon("x", 15)}</button>` : ""}
+        </div>`;
+      }).join("");
+    };
+    const add = () => {
+      const inp = $(".tz-add", body);
+      const raw = inp.value.trim();
+      const z = all.find((x) => x.toLowerCase() === raw.toLowerCase()) || raw;
+      if (!X.isValidZone(z)) return toast(tt("Zona horaria no válida"));
+      const canon = new Intl.DateTimeFormat("en-US", { timeZone: z }).resolvedOptions().timeZone || z;
+      if (!zones().includes(canon)) extra.push(canon);
+      try { localStorage.setItem(KEY, JSON.stringify(extra)); } catch { /* nada */ }
+      inp.value = "";
+      const cur = src.value;
+      src.innerHTML = srcOptions();
+      src.value = cur;
+      run();
+    };
+    dt.addEventListener("input", run);
+    src.addEventListener("change", run);
+    $(".tz-add", body).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
+    body.addEventListener("click", async (e) => {
+      const act = e.target.closest("[data-tz]")?.dataset.tz;
+      if (act === "now") { setNow(); run(); return; }
+      if (act === "add") { add(); return; }
+      const del = e.target.closest("[data-del]");
+      if (del) {
+        extra = extra.filter((z) => z !== del.dataset.del);
+        try { localStorage.setItem(KEY, JSON.stringify(extra)); } catch { /* nada */ }
+        const cur = src.value;
+        src.innerHTML = srcOptions();
+        src.value = [...src.options].some((o) => o.value === cur) ? cur : local;
+        run();
+        return;
+      }
+      const cp = e.target.closest("[data-copy]");
+      if (cp) { await call("clipboard.set", { text: cp.dataset.copy }); toast(tt("Copiado")); }
+    });
+    setNow();
+    run();
+  },
+
+  semver(body) {
+    const RANGES = ["^1.2.0", "~1.2.0", "1.x", ">=1.0.0 <2.0.0", "1.2.3 - 2.3.4", "^1.0.0 || ^2.0.0", "*"];
+    const INC = ["major", "minor", "patch", "premajor", "preminor", "prepatch", "prerelease"];
+    body.innerHTML = `
+      <div class="xt-fields sv-fields">
+        <label class="xt-field"><small>Versión</small><input class="field-like mono sv-v" value="1.4.2" autocapitalize="off" autocorrect="off" spellcheck="false"/></label>
+        <label class="xt-field"><small>Rango</small><input class="field-like mono sv-r" value="^1.2.0" autocapitalize="off" autocorrect="off" spellcheck="false"/></label>
+      </div>
+      <div class="sv-verdict"></div>
+      <div class="xt-chips">${RANGES.map((r) => `<button class="chip mono" data-sv-r="${esc(r)}" data-no-i18n>${esc(r)}</button>`).join("")}</div>
+      <p class="xt-label">Comparar</p>
+      <div class="sv-cmp"><input class="field-like mono sv-a" value="1.2.3-beta.1" autocapitalize="off" spellcheck="false"/><span class="sv-op mono">?</span><input class="field-like mono sv-b" value="1.2.3" autocapitalize="off" spellcheck="false"/></div>
+      <p class="muted small-note sv-cmp-txt"></p>
+      <p class="xt-label">Incrementar</p>
+      <label class="set-row xt-card"><span><b>Identificador</b><small>Para las prerelease (alpha, beta, rc…)</small></span><input class="field-like mono sv-id xt-num-wide" value="beta" autocapitalize="off" spellcheck="false"/></label>
+      <div class="color-values sv-inc"></div>`;
+    const val = (s) => $(s, body).value.trim();
+    const run = () => {
+      const v = val(".sv-v"), r = val(".sv-r");
+      const box = $(".sv-verdict", body);
+      try {
+        if (!X.semverParse(v)) throw new Error("Versión no válida");
+        const ok = X.semverSatisfies(v, r);
+        box.className = `sv-verdict ${ok ? "ok" : "bad"}`;
+        box.innerHTML = `${icon(ok ? "check" : "x", 18)}<div><b>${esc(ok ? tt("{0} cumple el rango", v) : tt("{0} no cumple el rango", v))}</b><small class="mono" data-no-i18n>${esc(X.semverRangeText(r))}</small></div>`;
+      } catch (err) {
+        box.className = "sv-verdict bad";
+        box.innerHTML = `${icon("info", 18)}<div><b>${esc(tr(err.message))}</b></div>`;
+      }
+      const a = val(".sv-a"), b = val(".sv-b");
+      const op = $(".sv-op", body), txt = $(".sv-cmp-txt", body);
+      if (X.semverParse(a) && X.semverParse(b)) {
+        const c = X.semverCompare(a, b);
+        op.textContent = c < 0 ? "<" : c > 0 ? ">" : "=";
+        const d = X.semverDiff(a, b);
+        txt.textContent = c === 0 ? tt("Las versiones son equivalentes.") : tt("{0} es {1} que {2}", a, c < 0 ? tt("menor") : tt("mayor"), b) + (d ? ` · ${tt("diferencia: {0}", d)}` : "");
+      } else {
+        op.textContent = "?";
+        txt.textContent = tt("Versión no válida");
+      }
+      const id = val(".sv-id").replace(/[^0-9A-Za-z-]/g, "");
+      $(".sv-inc", body).innerHTML = X.semverParse(v) ? INC.map((k) => {
+        const x = X.semverInc(v, k, k.startsWith("pre") ? id : "");
+        return `<button class="kv" data-copy="${esc(x)}"><span data-no-i18n>${k}</span><code>${esc(x)}</code>${icon("copy", 14)}</button>`;
+      }).join("") : "";
+    };
+    body.addEventListener("input", run);
+    body.addEventListener("click", async (e) => {
+      const r = e.target.closest("[data-sv-r]");
+      if (r) { $(".sv-r", body).value = r.dataset.svR; run(); return; }
+      const cp = e.target.closest("[data-copy]");
+      if (cp) { await call("clipboard.set", { text: cp.dataset.copy }); toast(`${tt("Copiado")} ${cp.dataset.copy}`); }
+    });
+    run();
+  },
+
   uuid(body) { generator(body, "Cantidad", 5, (n) => Array.from({ length: n }, () => crypto.randomUUID()).join("\n")); },
   lorem(body) { generator(body, "Párrafos", 3, lorem); },
   password(body) {
@@ -1186,4 +1598,23 @@ function generator(body, label, def, fn) {
   body.addEventListener("click", (e) => { if (e.target.closest("[data-gen]")) gen(); });
   wireOutput(body, () => result);
   gen();
+}
+
+/** Escribe archivos en la raíz del proyecto abierto (pide confirmación si ya existen). */
+async function writeProjectFiles(files) {
+  if (!session.project) return toast(tt("Abre un proyecto primero"));
+  const entries = Object.entries(files).map(([rel, text]) => [joinPath(session.project, rel), text, rel]);
+  const exists = [];
+  for (const [path, , rel] of entries) if ((await nfs.stat(path).catch(() => ({})))?.exists) exists.push(rel);
+  if (exists.length && !await confirm(tt("Sobrescribir archivos"), tt("Ya existe: {0}", exists.join(", ")), { ok: tt("Sobrescribir"), danger: true })) return;
+  try {
+    for (const [path, text] of entries) {
+      await nfs.write(path, text);
+      if (editor.openPaths?.().includes(path)) await editor.reloadFromDisk(path);
+    }
+    document.dispatchEvent(new CustomEvent("aurelius:file-created"));
+    toast(tt("Creado: {0}", entries.map(([, , rel]) => rel).join(", ")));
+  } catch (err) {
+    toast(tr(err.message || String(err)), { kind: "error" });
+  }
 }

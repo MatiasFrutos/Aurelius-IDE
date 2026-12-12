@@ -63,6 +63,8 @@ jobs:
         run: |
           node android/scripts/i18n-extract.mjs
           git diff --exit-code android/web/src/i18n/keys.json || (echo "Ejecuta node android/scripts/i18n-extract.mjs y traduce las claves nuevas" && exit 1)
+      - name: Pruebas unitarias de las herramientas
+        run: node android/tests/unit/tools-extra.test.mjs
       - name: Pruebas nativas (Java en la JVM con el framework de Android)
         run: mvn -q -B test -f android/tests/jvm/pom.xml
       - name: APK

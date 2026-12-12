@@ -2,6 +2,14 @@
 
 Historial de cambios de Aurelius IDE (movido desde el README).
 
+## Android 1.5 — orquestador de IA, edición por voz y 40 herramientas
+
+- **Orquestador de IA**: equipo de agentes (proveedor + modelo + rol + instrucciones) que trabajan en paralelo. Modos Auto (plan en JSON, reparto, ejecución concurrente y síntesis), Todos, Cadena y Manual, con plantillas. Streaming por agente, detener, reintentar, historial y aplicación de archivos con revisión de diferencias.
+- **Edición por voz**: comandos del editor, dictado con símbolos hablados y cambios con IA revisados en el visor de diferencias; escucha continua. Usa el reconocedor del sistema (`RecognizerIntent`), sin permiso de micrófono.
+- **8 herramientas nuevas** (40): cURL → código, `.gitignore`, Docker, chmod, códigos HTTP, datos de prueba, zonas horarias y semver.
+- `ai.streamText()`: streaming reutilizable con cualquier proveedor (lo usan el chat, la voz y el orquestador).
+- Barra inferior: la burbuja del elemento activo sigue al ícono con cualquier tamaño de letra.
+
 ## Android 1.4 — más herramientas, snippets e interacciones
 
 - **8 herramientas nuevas** (32 en total): calculadora de programador (hex/bin/bits, sin `eval`, con historial), consultas JSON con comodines, Markdown → HTML, cifrado AES-GCM (PBKDF2-SHA256, 210 000 iteraciones), imagen → Base64, escalas de color 50–950, sombras CSS y gestor de snippets. Se cargan bajo demanda.

@@ -12,7 +12,8 @@ const SECTIONS = [
   { id: "ai", label: "Proveedores y modelos de IA", keys: ["aurelius.mobile.ai.v1"], on: true },
   { id: "git", label: "Identidad de Git", keys: ["aurelius.mobile.git.v1"], on: true },
   { id: "snippets", label: "Mis snippets", keys: ["aurelius.mobile.snippets.v1"], on: true },
-  { id: "chats", label: "Conversaciones con la IA", keys: ["aurelius.mobile.chats.v1"], on: false },
+  { id: "orch", label: "Agentes del orquestador y voz", keys: ["aurelius.mobile.agents.v1", "aurelius.mobile.orch.v1", "aurelius.mobile.voice.v1"], on: true },
+  { id: "chats", label: "Conversaciones y misiones de la IA", keys: ["aurelius.mobile.chats.v1", "aurelius.mobile.missions.v1"], on: false },
   { id: "extra", label: "Historial de la terminal y del cliente HTTP", keys: ["aurelius.mobile.termhist", "aurelius.mobile.http.v1", "aurelius.mobile.calc.v1"], on: true }
 ];
 

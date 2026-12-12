@@ -14,6 +14,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import android.speech.RecognizerIntent;
 import android.view.HapticFeedbackConstants;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
@@ -64,6 +65,7 @@ final class NativeBridge {
     private static final int REQ_EXPORT_TREE = 4106;
     private static final int REQ_EXPORT_TEXT = 4107;
     private static final int REQ_IMPORT_TEXT = 4108;
+    private static final int REQ_VOICE = 4109;
 
     private static final long MAX_TEXT = 8L * 1024 * 1024;
     private static final Set<String> SKIP_DIRS = new HashSet<>(Arrays.asList(
@@ -213,6 +215,10 @@ final class NativeBridge {
             case "export.folder": return startPicker(id, a, REQ_EXPORT_TREE);
             case "export.text": return startPicker(id, a, REQ_EXPORT_TEXT);
             case "import.text": return startPicker(id, a, REQ_IMPORT_TEXT);
+            case "voice.available": return voiceAvailable();
+            case "voice.listen":
+                if (!voiceAvailable()) throw new IOException("Este dispositivo no tiene reconocimiento de voz");
+                return startPicker(id, a, REQ_VOICE);
             case "sync.info": return syncInfo(a.optString("project"));
             case "sync.push": return syncPush(a.optString("project"));
             case "sync.pull": return syncPull(a.optString("project"));
@@ -714,6 +720,17 @@ final class NativeBridge {
                 i.setType(a.optString("mime", "application/json"));
                 i.putExtra(Intent.EXTRA_TITLE, a.optString("name", "aurelius.json"));
                 break;
+            case REQ_VOICE:
+                // Reconocedor de voz del sistema: no requiere el permiso de micrófono en la app.
+                i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+                if (!a.optString("lang").isEmpty()) {
+                    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, a.optString("lang"));
+                    i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, a.optString("lang"));
+                }
+                if (!a.optString("prompt").isEmpty()) i.putExtra(RecognizerIntent.EXTRA_PROMPT, a.optString("prompt"));
+                break;
             case REQ_EXPORT_ZIP:
                 i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -743,6 +760,11 @@ final class NativeBridge {
         return DEFERRED;
     }
 
+    private boolean voiceAvailable() {
+        Intent probe = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        return !activity.getPackageManager().queryIntentActivities(probe, 0).isEmpty();
+    }
+
     void onActivityResult(final int req, final int resultCode, final Intent data) {
         final Pending p;
         synchronized (pending) {
@@ -766,6 +788,12 @@ final class NativeBridge {
     }
 
     private Object handlePicked(int req, JSONObject a, Intent data) throws Exception {
+        if (req == REQ_VOICE) {
+            JSONArray out = new JSONArray();
+            ArrayList<String> results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (results != null) for (String r : results) out.put(r);
+            return out;
+        }
         ContentResolver cr = activity.getContentResolver();
         switch (req) {
             case REQ_IMPORT_FILES: {

@@ -9,6 +9,14 @@ import { esc, basename, dirname, timeAgo } from "./ui.js";
 import * as gitLazy from "./git-lazy.js";
 import { t } from "./i18n.js";
 
+// Resumen del equipo del orquestador sin cargar el módulo (se lee su configuración guardada).
+function orchSummary() {
+  let on = [];
+  try { on = (JSON.parse(localStorage.getItem("aurelius.mobile.agents.v1")) || []).filter((a) => a.on !== false); } catch { /* sin agentes */ }
+  if (!on.length) return t("Varias IA trabajando en paralelo");
+  return `${on.length === 1 ? t("1 agente") : t("{0} agentes", on.length)} · ${on.map((a) => a.name).slice(0, 3).join(", ")}`;
+}
+
 let root;
 const stats = new Map();
 let renderToken = 0;
@@ -53,6 +61,7 @@ export async function render() {
           <button data-home="files">${icon("folder-open", 20)}<span>Explorar</span></button>
           <button data-home="git">${icon("branch", 20)}<span>Git</span></button>
           <button data-home="tools">${icon("wrench", 20)}<span>Herram.</span></button>
+          <button data-home="voice">${icon("mic", 20)}<span>Voz</span></button>
         </div>
       </section>
 
@@ -106,6 +115,11 @@ export async function render() {
         <button class="ai-card" data-home="ai">
           <span class="ai-card-ic">${icon("sparkles", 22)}</span>
           <span><b>Aurelius AI</b><small>${esc(ai.providerSummary())}</small></span>
+          ${icon("chevron-right", 18)}
+        </button>
+        <button class="ai-card orch-card" data-home="orch">
+          <span class="ai-card-ic">${icon("workflow", 22)}</span>
+          <span><b>Orquestador</b><small>${esc(orchSummary())}</small></span>
           ${icon("chevron-right", 18)}
         </button>
       </section>

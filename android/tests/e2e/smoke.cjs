@@ -30,6 +30,16 @@ const ui = http.createServer((req, res) => {
   fs.createReadStream(f).pipe(res);
 });
 
+// Respuestas según el encargo: plan del orquestador (JSON), edición por voz y síntesis con archivos.
+const PLAN = JSON.stringify({ plan: "Dos partes", tasks: [{ title: "Lógica", agent: "Claude", prompt: "Escribe la función" }, { title: "Documentación", agent: "Personalizado", prompt: "Documenta la función" }] });
+const SYNTH = "Resultado final:\n\n```js:src/orq.js\nexport const orq = 42;\n```\n";
+const VOICE_EDIT = "```js\n// editado por voz\nlet suma = 1;\nconsole.log(suma);\nconst b = suma + 1;\n```";
+function answerFor(body) {
+  if (body.includes("Responde SOLO con JSON")) return PLAN;
+  if (body.includes("Combina los resultados")) return SYNTH;
+  if (body.includes("Aplica esta instrucción")) return VOICE_EDIT;
+  return ANSWER;
+}
 const ANSWER = "Claro:\n\n```js\nif (!data) {\n  return null;\n}\nreturn data.value;\n```\n";
 const ai = http.createServer((req, res) => {
   if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
@@ -38,7 +48,7 @@ const ai = http.createServer((req, res) => {
   req.on("end", async () => {
     const anthropic = req.url.includes("/v1/messages");
     res.writeHead(200, { ...cors, "content-type": "text/event-stream" });
-    for (const part of ANSWER.match(/[\s\S]{1,7}/g)) {
+    for (const part of answerFor(body).match(/[\s\S]{1,7}/g)) {
       res.write(anthropic
         ? `event: content_block_delta\ndata: ${JSON.stringify({ type: "content_block_delta", delta: { type: "text_delta", text: part } })}\n\n`
         : `data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`);
@@ -103,7 +113,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (localStorage.getItem("e2e")) return;
     localStorage.setItem("e2e", "1");
     localStorage.setItem("aurelius.mobile.lang", "es");
-    localStorage.setItem("aurelius.mobile.ai.v1", JSON.stringify({ provider: "anthropic", providers: { anthropic: { apiKey: "k", baseUrl: `http://127.0.0.1:${port}` } } }));
+    localStorage.setItem("aurelius.mobile.ai.v1", JSON.stringify({ provider: "anthropic", providers: { anthropic: { apiKey: "k", baseUrl: `http://127.0.0.1:${port}` }, custom: { apiKey: "k", baseUrl: `http://127.0.0.1:${port}/v1`, model: "modelo-local" } } }));
+    localStorage.setItem("aurelius.mobile.voice.v1", JSON.stringify({ mode: "command", continuous: true }));
     localStorage.setItem("aurelius.mobile.git.v1", JSON.stringify({ name: "E2E", email: "e2e@test" }));
   }, P_AI);
   const text = () => p.evaluate(() => document.querySelector(".cm-content").innerText);
@@ -121,6 +132,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       f["Bienvenida/feo.js"] = "const  a={b:1};function f( x ){return x*2}";
       f["Bienvenida/q.sql"] = "select a,b from t where x=1";
       f["Bienvenida/e.html"] = "";
+      f["Bienvenida/voz.js"] = "let total = 1;\nconsole.log(total);\nconst b = total + 1;\n";
       localStorage.setItem("aurelius.mobile.mockfs", JSON.stringify(f));
     });
     await p.reload();
@@ -230,6 +242,46 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok((await p.$$(".sc-sw")).length === 11, "escala de colores 50–950");
     await tool2("shadow"); await sleep(100);
     ok((await p.textContent(".tool-result")).startsWith("box-shadow:"), "generador de sombras");
+
+    // Voz: comandos, renombrar, dictado y edición con IA (reconocedor simulado)
+    await openFile("voz.js");
+    await p.evaluate(() => { window.__voiceMock = ["ir a la línea 3", "duplicar línea", "renombrar total a suma", "deshacer", "parar"]; document.dispatchEvent(new CustomEvent("aurelius:voice")); });
+    await p.waitForFunction(() => document.querySelectorAll(".vc-log li.ok").length >= 5, null, { timeout: 10000 }).catch(() => {});
+    const vlog = await p.$$eval(".vc-log li", (els) => els.map((e) => e.innerText));
+    ok(vlog.length === 5 && !vlog.some((x) => x.includes("No entendí")), "voz: cinco comandos reconocidos", vlog.join(" / "));
+    let vt = await text();
+    ok((vt.match(/const b = total \+ 1;/g) || []).length === 2 && !vt.includes("suma"), "voz: duplicar línea y deshacer el renombrado", JSON.stringify(vt));
+    await p.evaluate(() => { window.__voiceMock = ["renombrar total a suma"]; });
+    await p.click('.vc-orb'); await sleep(400);
+    vt = await text();
+    ok(!vt.includes("total") && (vt.match(/suma/g) || []).length === 4, "voz: renombrar variable", JSON.stringify(vt));
+    await p.click('[data-vmode="dictate"]');
+    await p.evaluate(() => { window.__voiceMock = ["console punto log abrir paréntesis suma cerrar paréntesis punto y coma"]; });
+    await p.click('.vc-orb'); await sleep(400);
+    ok((await text()).includes("console.log(suma);"), "voz: dictado con símbolos", await text());
+    await p.click('[data-vmode="command"]');
+    await p.evaluate(() => { window.__voiceMock = ["IA, cambia suma por suma y agrega un comentario"]; });
+    await p.click('.vc-orb');
+    await p.waitForSelector('.diff-overlay [data-act="accept"], [data-act="accept"]', { timeout: 15000 });
+    await p.click('[data-act="accept"]'); await sleep(400);
+    ok((await text()).startsWith("// editado por voz"), "voz: edición con IA y revisión de cambios", await text());
+    await p.click('.vc-card [data-vact="close"]'); await sleep(300);
+    ok(!(await p.$(".voice-panel")), "voz: cerrar el panel");
+
+    // Orquestador: 2 agentes, plan automático, tareas en paralelo, síntesis y aplicar archivo
+    await p.click('[data-nav="ai"]'); await p.click('.ai-head [data-act="orch"]'); await sleep(300);
+    ok((await p.$$(".or-agent:not(.add)")).length === 2, "orquestador: agentes creados desde los proveedores configurados");
+    await p.fill(".or-goal-in", "Crea una función de ejemplo");
+    await p.click('[data-act="start"]');
+    await p.waitForFunction(() => document.querySelector(".or-job.synth.done"), null, { timeout: 20000 }).catch(() => {});
+    const jobs = await p.$$eval(".or-job", (els) => els.map((e) => e.className));
+    ok(jobs.length === 4 && jobs.every((c) => c.includes("done")), "orquestador: plan, 2 tareas y síntesis completadas", jobs.join(" / "));
+    ok((await p.textContent(".or-mission .or-pill")).includes("Listo"), "orquestador: misión completada");
+    await p.click('.or-job.synth [data-job-act="files"]'); await p.click('.sheet-item:has-text("Revisar y aplicar")');
+    await p.waitForSelector('[data-act="accept"]', { timeout: 10000 }); await p.click('[data-act="accept"]'); await sleep(500);
+    ok(await p.evaluate(() => JSON.parse(localStorage.getItem("aurelius.mobile.mockfs"))["Bienvenida/src/orq.js"] === "export const orq = 42;\n"), "orquestador: aplicar el archivo propuesto");
+    await p.click('[data-mode="chain"]'); await sleep(200);
+    ok((await p.$$(".or-step")).length === 3, "orquestador: plantilla de cadena con 3 pasos");
 
     // Búsqueda en el proyecto
     await p.click('[data-nav="search"]'); await p.fill(".search-input", "clicks"); await sleep(800);

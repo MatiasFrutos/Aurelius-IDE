@@ -9,7 +9,7 @@ import { parsers } from "prettier/plugins/babel";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(HERE, "../web/src");
-const SKIP_FILES = new Set(["snippets.js", "welcome.js", "templates.js", "icons.js", "outline.js", "markdown.js", "native.js", "config.js", "i18n.js"]);
+const SKIP_FILES = new Set(["voice-help.js", "tools-extra.js", "snippets.js", "welcome.js", "templates.js", "icons.js", "outline.js", "markdown.js", "native.js", "config.js", "i18n.js"]);
 
 // Clases CSS y palabras de código: no son texto para traducir.
 const css = fs.readFileSync(path.join(SRC, "styles.css"), "utf8");
@@ -23,7 +23,9 @@ const DENY = new Set(["a-{0}", "br-{0}", "c{0}", "sh{0}", "t-{0}", "mi-{0}", "nu
   "(0xff + 2 ** 10) / 3", "{0}{1}px {2}px {3}px {4}px {5}", "{0}{1}px {2}px {3}px 0px {4}", "0b{0}", "0o{0}", "0x{0}", "AES-GCM", "PBKDF2",
   "aurelius:aes1:", "tools-meta.js no coincide con tools.js", "Ctrl+Shift+T", "Ctrl+Shift+Tab", "Ctrl+Tab", "users[0].name", "Data URI", "Tailwind",
   "Base64", "JSON", "HTML", "JavaScript", "TypeScript", "Markdown", "Python", "MySQL", "PostgreSQL", "SQLite", "OpenAI", "OpenRouter", "Git", "Push", "Pull",
-  "Prettier", "Regex", "UUID", "Cron", "Hash", "AMOLED", "Aurelius", "Aurelius AI", "Aurelius IDE", "Tab", "Email", "PascalCase", "6px 0", "URL-safe", "Des-HTML"]);
+  "Prettier", "Regex", "UUID", "Cron", "Hash", "AMOLED", "Aurelius", "Aurelius AI", "Aurelius IDE", "Tab", "Email", "PascalCase", "6px 0", "URL-safe", "Des-HTML",
+  "{0}-{1}-{2}T{3}:{4}", "1.x", "Cargo.toml", "Claude", "docker-compose.yml", "f{0}", "Gemini", "Ollama", "Pipfile", "Postgres", "Redis", "ls -l",
+  "sv-verdict {0}", "SQL INSERT", "agentes agents multi orchestrator", "voice ai voz", "voice dictation dictar", "voice voz hablar dictar", "Docker"]);
 
 const keys = new Map(); // texto → archivos
 
@@ -45,6 +47,7 @@ function add(text, file, markup = false) {
   if (/^\{\d+\}\s*[a-zA-Z%]{1,3}$/.test(t)) return;
   if (/^[^\s]*\/[^\s]*$/.test(t) && !/[áéíóúñ]/.test(t)) return;
   if (!t || !/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ¿¡]/.test(t)) return;
+  if (/^[a-z]{2}-[A-Z]{2}$/.test(t) || /^curl\s/.test(t)) return; // códigos de idioma y comandos de ejemplo
   if (/^\{\d+\}$/.test(t)) return;
   if (/^(https?:|mailto:|data:|\.\/|\/|#|\.|\[|@|--|\$)/.test(t)) return;
   const bare = t.replace(/\{\d+\}/g, "").trim();
@@ -127,6 +130,19 @@ for (const k of ["Bienvenida"]) add(k, "forzada");
 const { BUILTIN, LANG_OPTIONS } = await import(path.join(SRC, "snippets.js"));
 for (const sn of BUILTIN) add(sn.name, "snippets.js");
 for (const o of LANG_OPTIONS) add(o.label, "snippets.js");
+
+// tools-extra.js genera contenido (Dockerfile, .gitignore, código) que no se traduce: solo sus
+// mensajes de error, los nombres visibles y la tabla de códigos HTTP.
+{
+  const code = fs.readFileSync(path.join(SRC, "tools-extra.js"), "utf8");
+  for (const m of code.matchAll(/throw new Error\((["`])((?:(?!\1).)+)\1\)/g)) {
+    if (/^HTTP \$/.test(m[2])) continue;
+    add(m[2].replace(/\$\{[^}]+\}/g, "{0}"), "tools-extra.js");
+  }
+  for (const m of code.matchAll(/\bname: "([^"]*[a-záéíóúñ ][^"]*)"/g)) if (/[áéíóúñ(]|\s/.test(m[1]) && !/^(VS Code)$/.test(m[1])) add(m[1], "tools-extra.js");
+  const { HTTP_CODES } = await import(path.join(SRC, "tools-extra.js"));
+  for (const [, , name, desc] of HTTP_CODES) { add(name, "tools-extra.js"); add(desc, "tools-extra.js"); }
+}
 
 const out = [...keys.keys()].sort((a, b) => a.localeCompare(b, "es"));
 fs.mkdirSync(path.join(SRC, "i18n"), { recursive: true });

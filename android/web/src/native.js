@@ -190,6 +190,8 @@ async function mockCall(method, a = {}) {
     case "http.request": mockHttp(a); return true;
     case "http.abort": mockAborts.get(a.id)?.abort(); return true;
     case "sync.info": return { linked: false };
+    case "voice.available": return Boolean(window.__voiceMock || window.SpeechRecognition || window.webkitSpeechRecognition);
+    case "voice.listen": return mockVoice(a);
     case "fs.du": {
       const prefix = n(a.path) ? n(a.path) + "/" : "";
       const keys = Object.keys(mock.files).filter((k) => k.startsWith(prefix) && !k.endsWith("/"));
@@ -212,6 +214,25 @@ async function mockCall(method, a = {}) {
 }
 
 const mockAborts = new Map();
+// Navegador: Web Speech API. Las pruebas inyectan window.__voiceMock (función o lista de frases).
+function mockVoice(a) {
+  const m = window.__voiceMock;
+  if (typeof m === "function") return Promise.resolve(m(a));
+  if (Array.isArray(m)) return Promise.resolve(m.length ? [m.shift()] : null);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return Promise.reject(new Error("Este dispositivo no tiene reconocimiento de voz"));
+  return new Promise((resolve, reject) => {
+    const r = new SR();
+    r.lang = a.lang || "es-ES";
+    r.maxAlternatives = 5;
+    let got = null;
+    r.onresult = (e) => { got = [...e.results[0]].map((x) => x.transcript); };
+    r.onerror = (e) => (e.error === "no-speech" || e.error === "aborted" ? resolve(null) : reject(new Error(e.error)));
+    r.onend = () => resolve(got);
+    r.start();
+  });
+}
+
 async function mockHttp(a) {
   const ctrl = new AbortController();
   mockAborts.set(a.id, ctrl);

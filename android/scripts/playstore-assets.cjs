@@ -13,7 +13,7 @@ const path = require("path");
 const http = require("http");
 const { spawn, execSync } = require("child_process");
 const { chromium } = require("playwright");
-const { files: SEED, aiAnswer } = require("./playstore-seed.cjs");
+const { files: SEED, aiAnswer, orchPlan, orchTask, orchSynth } = require("./playstore-seed.cjs");
 
 const HERE = path.resolve(__dirname, "..");
 const WWW = path.join(HERE, "app/src/main/assets/www");
@@ -41,12 +41,16 @@ const ui = http.createServer((req, res) => {
 const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", "access-control-expose-headers": "*" };
 const ai = http.createServer((req, res) => {
   if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }
-  req.resume();
+  let body = "";
+  req.on("data", (d) => { body += d; });
   req.on("end", async () => {
     res.writeHead(200, { ...cors, "content-type": "text/event-stream" });
-    for (const part of aiAnswer.match(/[\s\S]{1,24}/g)) {
+    // Orquestador: plan en JSON, tareas y una síntesis lenta (para captarla en marcha).
+    const synth = body.includes("Combina los resultados");
+    const text = body.includes("Responde SOLO con JSON") ? orchPlan : synth ? orchSynth : body.includes("orquestador") ? orchTask(body) : aiAnswer;
+    for (const part of text.match(/[\s\S]{1,24}/g)) {
       res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`);
-      await new Promise((r) => setTimeout(r, 4));
+      await new Promise((r) => setTimeout(r, synth ? 120 : 4));
     }
     res.end("data: [DONE]\n\n");
   });
@@ -118,6 +122,14 @@ function seedScript(theme = "dark") {
     localStorage.setItem("aurelius.mobile.settings.v1", JSON.stringify({ theme, fontSize: 13.5 }));
     localStorage.setItem("aurelius.mobile.git.v1", JSON.stringify({ name: "Lucía Martín", email: "lucia@ejemplo.dev" }));
     localStorage.setItem("aurelius.mobile.ai.v1", JSON.stringify({ provider: "custom", providers: { custom: { apiKey: "demo", baseUrl: `http://127.0.0.1:${aiPort}/v1`, model: "claude-opus-5-5" } } }));
+    // Equipo del orquestador (todos contra la IA simulada).
+    localStorage.setItem("aurelius.mobile.agents.v1", JSON.stringify([
+      { id: "a1", name: "Claude Opus", provider: "custom", model: "claude-opus-5-5", role: "architect", custom: "", color: "#a78bfa", on: true },
+      { id: "a2", name: "GPT-5", provider: "custom", model: "gpt-5", role: "coder", custom: "", color: "#34d399", on: true },
+      { id: "a3", name: "Gemini", provider: "custom", model: "gemini-2.5-pro", role: "tester", custom: "", color: "#38bdf8", on: true },
+      { id: "a4", name: "Llama local", provider: "custom", model: "llama3.3", role: "docs", custom: "", color: "#f59e0b", on: true }
+    ]));
+    localStorage.setItem("aurelius.mobile.orch.v1", JSON.stringify({ mode: "plan", planner: "a1", concurrency: 3 }));
   };
 }
 
@@ -219,7 +231,7 @@ async function feature(browser, rawPng) {
     <div class="logo"><svg viewBox="0 0 108 108"><defs><linearGradient id="g" x1="36" y1="74" x2="72" y2="38" gradientUnits="userSpaceOnUse"><stop stop-color="#38BDF8"/><stop offset="1" stop-color="#A78BFA"/></linearGradient></defs><path d="M33 79 L54 33 L75 79" stroke="url(#g)" stroke-width="9.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><rect x="44" y="59.5" width="20" height="6.2" rx="3.1" fill="#E9ECF4"/></svg></div>
     <h1>Aurelius IDE</h1>
     <p>Programa en Android con un editor de verdad: Git, IA y vista previa en vivo.</p>
-    <div class="chips"><span>Git</span><span>IA</span><span>32 herramientas</span><span>Sin conexión</span></div>
+    <div class="chips"><span>Equipo de IA</span><span>Voz</span><span>Git</span><span>40 herramientas</span></div>
     <div class="phone"><img src="${img}"/></div>
   </body></html>`);
   await page.screenshot({ path: path.join(OUT, "feature-graphic.jpg"), type: "jpeg", quality: 92 });
@@ -281,24 +293,48 @@ async function phone(browser) {
   await page.click('[data-nav="home"]'); await page.click('[data-home="tools"]'); await sleep(500);
   shots.tools = await shot("tools");
 
-  await page.click('[data-act="more"]'); await page.click('.sheet-item:has-text("Ajustes")'); await sleep(300);
-  await page.click('[data-theme-pick="light"]'); await sleep(200);
+  // Orquestador: plan hecho, tareas terminadas y la síntesis escribiéndose.
   await open(page, "cart.js");
-  await page.click('[data-act="palette"]'); await page.keyboard.type("@"); await sleep(500);
-  shots.palette = await shot("palette");
-  await page.keyboard.press("Escape");
+  await page.click('[data-nav="ai"]'); await page.click('.ai-head [data-act="orch"]'); await sleep(400);
+  await page.fill(".or-goal-in", "Añade cupones de descuento al carrito con tests y documentación");
+  await page.click('[data-act="start"]');
+  await page.waitForSelector(".or-job.synth.running", { timeout: 20000 });
+  await sleep(2600);
+  await page.evaluate(() => { const v = document.querySelector('.view[data-view="orch"]'); v.scrollTop = v.querySelector(".or-board").offsetTop - 12; });
+  shots.orch = await shot("orch");
+  await page.waitForSelector(".or-job.synth.done", { timeout: 60000 });
+
+  // Voz: comandos reconocidos sobre el editor (reconocedor simulado).
+  await open(page, "cart.js");
+  await page.evaluate(() => {
+    window.__voiceMock = ["ir a la línea 15", "duplicar línea", "deshacer", "renombrar qty a cantidad"];
+    document.dispatchEvent(new CustomEvent("aurelius:voice", { detail: { mode: "command", autostart: false } }));
+    const c = document.querySelector('.voice-panel [data-vact="continuous"]');
+    if (!c.checked) c.click();
+    document.querySelector(".voice-panel .vc-orb").click();
+  });
+  await page.waitForFunction(() => document.querySelectorAll(".vc-log li.ok").length >= 4, null, { timeout: 10000 });
+  await page.evaluate(() => {
+    const panel = document.querySelector(".voice-panel");
+    panel.dataset.state = "listening";
+    panel.querySelector(".vc-status").textContent = "Escuchando…";
+  });
+  await sleep(500);
+  shots.voice = await shot("voice");
+  await page.click('.vc-card [data-vact="close"]');
 
   const dir = path.join(SHOTS, "phone");
+  fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   const plan = [
     ["editor", "Un <span>editor de verdad</span>, hecho para el móvil", "Resaltado para 100+ lenguajes, autocompletado y teclas extra sobre el teclado."],
     ["home", "Tu espacio de trabajo, <span>en un vistazo</span>", "Proyectos, recientes, plantillas y accesos rápidos."],
+    ["orch", "Un <span>equipo de IA</span> trabajando a la vez", "Claude, GPT, Gemini u Ollama: planifican, se reparten las tareas y combinan el resultado."],
+    ["voice", "Edita tu código <span>con la voz</span>", "«Ir a la línea 40», «renombrar total a suma» o pídele el cambio a la IA."],
     ["ai", "IA integrada: <span>explica, corrige y crea</span>", "Claude, OpenAI, Gemini, OpenRouter u Ollama. Tus claves, solo en tu teléfono."],
-    ["diff", "Revisa <span>cada cambio</span> antes de aplicarlo", "Diferencias claras para la IA, el historial local y Git."],
     ["git", "<span>Git</span> en tu bolsillo", "Clona, haz commit, push y pull con GitHub o GitLab."],
     ["preview", "Vista previa <span>en vivo</span>", "Tus webs se recargan solas al guardar. Markdown y JavaScript con consola."],
-    ["tools", "<span>32 herramientas</span> para desarrolladores", "Cliente HTTP, JSON, regex, JWT, SQL, QR, colores y más. Sin conexión."],
-    ["palette", "Rápido como el <span>escritorio</span>", "Paleta de comandos, ir a símbolo, temas claro y oscuro, atajos de teclado."]
+    ["tools", "<span>40 herramientas</span> para desarrolladores", "cURL → código, Docker, HTTP, JSON, regex, JWT, SQL, QR y más. Sin conexión."]
   ];
   let i = 1;
   for (const [key, title, sub] of plan) {
@@ -312,6 +348,7 @@ async function phone(browser) {
 async function tablet(browser, folder, viewport, dpr) {
   const page = await newPage(browser, viewport, dpr, "dark");
   const dir = path.join(SHOTS, folder);
+  fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   const shot = async (name) => { await clean(page); await page.screenshot({ path: path.join(dir, `${name}.jpg`), type: "jpeg", quality: 92 }); };
   await clonePortfolio(page);
@@ -327,6 +364,13 @@ async function tablet(browser, folder, viewport, dpr) {
   await shot("03-vista-previa");
   await page.click('[data-nav="home"]'); await page.click('[data-home="tools"]'); await sleep(400);
   await shot("04-herramientas");
+  await page.click('[data-nav="ai"]'); await page.click('.ai-head [data-act="orch"]'); await sleep(400);
+  await page.fill(".or-goal-in", "Añade cupones de descuento al carrito con tests y documentación");
+  await page.click('[data-act="start"]');
+  await page.waitForSelector(".or-job.synth.running", { timeout: 20000 });
+  await sleep(2600);
+  await shot("05-orquestador");
+  await page.waitForSelector(".or-job.synth.done", { timeout: 60000 });
   await page.context().close();
 }
 

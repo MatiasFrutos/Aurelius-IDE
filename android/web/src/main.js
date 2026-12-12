@@ -20,6 +20,7 @@ import { canFormat, format } from "./format.js";
 import * as i18n from "./i18n.js";
 import * as backup from "./backup.js";
 import { purge as purgeTrash } from "./trash.js";
+import * as voice from "./voice.js";
 import { icon, fileBadge } from "./icons.js";
 import { WELCOME_PROJECT, WELCOME_FILES, WELCOME_README_EN } from "./welcome.js";
 import { $, $$, esc, toast, sheet, confirm, popLayer, basename, dirname, joinPath, prompt, onLongPress, pullToRefresh } from "./ui.js";
@@ -32,6 +33,7 @@ const VIEWS = {
   search: { title: "Buscar", icon: "search" },
   terminal: { title: "Terminal", icon: "terminal" },
   ai: { title: "IA", icon: "sparkles" },
+  orch: { title: "Orquestador", icon: "workflow" },
   preview: { title: "Vista previa", icon: "play" },
   settings: { title: "Ajustes", icon: "settings" }
 };
@@ -45,6 +47,16 @@ const THEMES = {
 const ACCENTS = ["#38bdf8", "#a78bfa", "#34d399", "#f472b6", "#fbbf24", "#fb7185", "#60a5fa", "#2dd4bf"];
 
 let currentView = "editor";
+let orchReady = false;
+// El orquestador se carga al abrirlo por primera vez (no pesa en el arranque).
+let orchMod = null, orchLoaded = null;
+const orchLoad = () => (orchMod ||= import("./orchestrator.js").then((m) => (orchLoaded = m)));
+const orch = {
+  isRunning: () => Boolean(orchLoaded?.isRunning()),
+  stop: () => orchLoad().then((m) => m.stop()),
+  start: (g) => orchLoad().then((m) => m.start(g)),
+  prefill: (g, o) => orchLoad().then((m) => m.prefill(g, o))
+};
 let drawerOpen = false;
 let keyboardOpen = false;
 const mql = window.matchMedia("(min-width: 840px)");
@@ -80,6 +92,7 @@ function shell() {
         <section class="view" data-view="search"></section>
         <section class="view" data-view="terminal"></section>
         <section class="view" data-view="ai"></section>
+        <section class="view" data-view="orch"></section>
         <section class="view" data-view="preview"></section>
         <section class="view" data-view="settings"></section>
       </main>
@@ -129,6 +142,7 @@ export function showView(name, { focus = false } = {}) {
   if (name === "settings") renderSettings();
   if (name === "home") home.render();
   if (name === "git") gitView.render();
+  if (name === "orch") orchLoad().then((m) => { if (!orchReady) { orchReady = true; m.init($('.view[data-view="orch"]')); } else m.render(); });
   if (name === "editor") requestAnimationFrame(() => { editor.getView()?.requestMeasure(); revealActiveTab(); });
   if (!wide()) closeDrawer();
   updateChrome();
@@ -216,7 +230,7 @@ function updateStatus() {
   const bar = $("#statusbar");
   if (!path) { bar.innerHTML = ""; statusEls = null; return; }
   if (!statusEls) {
-    bar.innerHTML = `<span class="st-pos"></span><span class="grow"></span><span class="st-lang"></span><span class="dot st-save"></span>`;
+    bar.innerHTML = `<span class="st-pos"></span><span class="grow"></span><span class="st-lang"></span><span class="dot st-save"></span><button class="st-mic" data-act="voice" aria-label="Voz" title="Editar por voz">${icon("mic", 15)}</button>`;
     statusEls = { pos: bar.querySelector(".st-pos"), lang: bar.querySelector(".st-lang"), save: bar.querySelector(".st-save") };
     statusLangPath = "";
   }
@@ -304,6 +318,7 @@ async function moreMenu() {
       { label: "Ver cambios sin guardar", icon: "diff", value: "unsaved" },
       { label: editor.isLocked() ? "Salir del modo lectura" : "Modo lectura", icon: editor.isLocked() ? "unlock" : "lock", value: "lock", hint: "Desplázate sin que aparezca el teclado" },
       { label: "Preguntar a la IA sobre esto", icon: "sparkles", value: "ask" },
+      { label: "Editar por voz", icon: "mic", value: "voice", hint: "Comandos, dictado e IA" },
       { label: "Guardar", icon: "save", value: "save", hint: settings.autosave ? "El autoguardado está activo" : "" },
       { label: "Cerrar las demás pestañas", icon: "x", value: "close-others" },
       "-"
@@ -311,6 +326,7 @@ async function moreMenu() {
     { label: "Paleta de comandos", icon: "command", value: "commands" },
     { label: "Herramientas", icon: "wrench", value: "tools" },
     { label: "Git", icon: "branch", value: "git", hint: "Commit, push, pull, ramas" },
+    { label: "Orquestador de IA", icon: "workflow", value: "orch", hint: "Varias IA en paralelo" },
     { label: document.body.classList.contains("zen") ? "Salir de pantalla completa" : "Pantalla completa", icon: document.body.classList.contains("zen") ? "minimize" : "maximize", value: "zen" },
     { label: settings.wordWrap ? "Desactivar ajuste de línea" : "Activar ajuste de línea", icon: "wrap", value: "wrap" },
     { label: "Ajustes", icon: "settings", value: "settings" }
@@ -328,6 +344,8 @@ async function moreMenu() {
     case "git": showView("git"); break;
     case "zen": setZen(!document.body.classList.contains("zen")); break;
     case "ask": showView("ai", { focus: true }); break;
+    case "voice": voice.openPanel(); break;
+    case "orch": showView("orch"); break;
     case "save": editor.save(); break;
     case "close-others": editor.closeAll(path); break;
     case "commands": palette.open(">"); break;
@@ -607,6 +625,11 @@ function registerCommands() {
     { label: "Terminal", icon: "terminal", run: () => showView("terminal", { focus: true }) },
     { label: "Asistente de IA", icon: "sparkles", run: () => showView("ai", { focus: true }) },
     { label: "IA: elegir proveedor", icon: "bot", run: () => ai.providerMenu() },
+    { label: "Orquestador de IA", icon: "workflow", keywords: "agentes agents multi orchestrator", run: () => showView("orch") },
+    { label: "Orquestador: detener misión", icon: "stop", run: () => orch.stop(), when: () => orch.isRunning() },
+    { label: "Voz: comandos", icon: "mic", keywords: "voice voz hablar dictar", run: () => voice.openPanel({ mode: "command" }) },
+    { label: "Voz: dictado", icon: "type", keywords: "voice dictation dictar", run: () => voice.openPanel({ mode: "dictate" }), when: hasDoc },
+    { label: "Voz: editar con IA", icon: "sparkles", keywords: "voice ai voz", run: () => voice.openPanel({ mode: "ai" }), when: hasDoc },
     { label: "Alternar ajuste de línea", icon: "wrap", run: () => setSetting("wordWrap", !settings.wordWrap) },
     { label: "Alternar números de línea", icon: "list", run: () => setSetting("lineNumbers", !settings.lineNumbers) },
     { label: "Aumentar tamaño de letra", icon: "type", run: () => setSetting("fontSize", Math.min(30, settings.fontSize + 1)) },
@@ -710,6 +733,33 @@ async function boot() {
   document.addEventListener("aurelius:haptic", () => { if (settings.haptics) haptic(); });
   document.addEventListener("aurelius:ai-selection", aiOnSelection);
   document.addEventListener("aurelius:tool", (e) => { showView("tools"); tools.open(e.detail.id); });
+  document.addEventListener("aurelius:voice", (e) => voice.openPanel(e.detail || {}));
+  document.addEventListener("aurelius:orch", (e) => { showView("orch"); if (e.detail?.goal) orchLoad().then((m) => setTimeout(() => m.prefill(e.detail.goal, { run: e.detail.run }), 50)); });
+  document.addEventListener("aurelius:ai-import", (e) => { ai.importChat(e.detail.title, e.detail.text); showView("ai"); });
+  $("#statusbar").addEventListener("click", (e) => { if (e.target.closest(".st-mic")) voice.openPanel(); });
+  voice.setActions({
+    format: formatCurrent,
+    run: runCurrent,
+    show: (v) => showView(v),
+    ask: (q) => { showView("ai"); ai.ask(q, { forceContext: true }); },
+    orchestrate: (g) => { showView("orch"); orchLoad().then((m) => setTimeout(() => m.start(g), 50)); },
+    newFile: async (name) => {
+      if (!session.project) throw new Error(i18n.t("Abre un proyecto primero"));
+      const path = joinPath(session.project, name);
+      await editor.createAndOpen(path, "");
+      document.dispatchEvent(new CustomEvent("aurelius:file-created", { detail: { path } }));
+      showView("editor");
+    },
+    openFile: async (q) => {
+      const files = await explorer.allFiles();
+      const k = q.toLowerCase().replace(/-/g, "");
+      const name = (p) => basename(p).toLowerCase();
+      const hit = files.find((p) => name(p) === q.toLowerCase()) || files.find((p) => name(p).replace(/[-_ ]/g, "") === k) || files.find((p) => name(p).startsWith(q.toLowerCase())) || files.find((p) => name(p).replace(/[-_ ]/g, "").includes(k));
+      if (!hit) return null;
+      await openFile(hit);
+      return basename(hit);
+    }
+  });
   explorer.events.addEventListener("favorites", () => { if (currentView === "home") home.render(); });
   onLongPress($(".tabs"), ".tab", (tab) => tabMenu(tab.dataset.path));
   pullToRefresh($('.view[data-view="home"]'), () => home.render());
@@ -851,6 +901,8 @@ async function homeAction(action, value) {
     case "import-zip": await explorer.importZip(); return home.render();
     case "clone": return gitView.cloneRepo();
     case "ai": return showView("ai", { focus: true });
+    case "orch": return showView("orch");
+    case "voice": return voice.openPanel();
     default: return null;
   }
 }
