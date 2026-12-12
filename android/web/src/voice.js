@@ -209,6 +209,14 @@ const run = (name, label) => () => { needDoc(); editor.run(name); return label; 
  * Tabla de comandos. Cada patrón se prueba sobre el texto normalizado (sin tildes, minúsculas).
  * La función recibe los grupos y el texto original; devuelve una etiqueta para el registro.
  */
+function lineOp(op) {
+  needDoc();
+  const r = editor.transformLines(op);
+  if (!r || !r.changed) return t("No hubo cambios");
+  const diff = r.before - r.after;
+  return diff > 0 ? t("{0} líneas menos", diff) : t("Hecho");
+}
+
 const COMMANDS = [
   { re: /^(?:ir a (?:la )?linea|linea|go to line|line) (.+)$/, label: "Ir a la línea", fn: (m) => { needDoc(); const n = parseNumber(m[1]); if (!Number.isFinite(n)) throw new Error(t("No entendí el número de línea")); editor.goTo(n); return t("Línea {0}", n); } },
   { re: /^(?:ir al|ve al|go to(?: the)?) (?:inicio|principio|comienzo|top|start)(?: del archivo| of (?:the )?file)?$/, label: "Ir al inicio", fn: () => { needDoc(); editor.goTo(1); return t("Inicio del archivo"); } },
@@ -232,6 +240,17 @@ const COMMANDS = [
   { re: /^(?:copiar|copia|copy)$/, label: "Copiar", fn: async () => { needDoc(); const s = editor.selection(); if (!s) throw new Error(t("No hay selección")); await call("clipboard.set", { text: s }); return t("Copiado"); } },
   { re: /^(?:cortar|corta|cut)$/, label: "Cortar", fn: async () => { needDoc(); const s = editor.selection(); if (!s) throw new Error(t("No hay selección")); await call("clipboard.set", { text: s }); editor.deleteSelection(); return t("Cortado"); } },
   { re: /^(?:pegar|pega|paste)$/, label: "Pegar", fn: async () => { needDoc(); const s = await call("clipboard.get"); if (s) editor.insert(s); return t("Pegado"); } },
+  { re: /^(?:siguiente marcador|proximo marcador|ir al siguiente marcador|next bookmark)$/, label: "Marcador siguiente", fn: () => { needDoc(); const n = editor.nextBookmark(1); if (n == null) throw new Error(t("Este archivo no tiene marcadores")); return t("Línea {0}", n); } },
+  { re: /^(?:marcador anterior|ir al marcador anterior|previous bookmark)$/, label: "Marcador anterior", fn: () => { needDoc(); const n = editor.nextBookmark(-1); if (n == null) throw new Error(t("Este archivo no tiene marcadores")); return t("Línea {0}", n); } },
+  { re: /^(?:marcador|poner marcador|pon un marcador|quitar marcador|marcar(?: la)? linea|bookmark|toggle bookmark|add bookmark)$/, label: "Marcador", fn: () => { needDoc(); const r = editor.toggleBookmark(); return r.on ? t("Marcador en la línea {0}", r.line) : t("Marcador quitado de la línea {0}", r.line); } },
+  { re: /^(?:ordenar|ordena|sort)(?: las)? (?:lineas|lines)(?: (?:al reves|descendente|descending|reverse))?$/, label: "Ordenar líneas", fn: (m, raw) => lineOp(/reves|descend|reverse/i.test(norm(raw)) ? "sortDesc" : "sortAsc") },
+  { re: /^(?:quitar|quita|eliminar|elimina|remove)(?: las)? (?:lineas )?(?:duplicad[ao]s|repetid[ao]s|duplicates|duplicate lines)$/, label: "Quitar duplicados", fn: () => lineOp("unique") },
+  { re: /^(?:quitar|quita|eliminar|elimina|remove)(?: las)? (?:lineas vacias|lineas en blanco|empty lines|blank lines)$/, label: "Quitar líneas vacías", fn: () => lineOp("removeEmpty") },
+  { re: /^(?:quitar|quita|eliminar|elimina|remove|trim)(?: los)? (?:espacios(?: al final| finales)?|trailing (?:spaces|whitespace)|whitespace)$/, label: "Quitar espacios al final", fn: () => lineOp("trimTrailing") },
+  { re: /^(?:invertir|invierte|reverse)(?: las)? (?:lineas|lines)$/, label: "Invertir líneas", fn: () => lineOp("reverse") },
+  { re: /^(?:unir|une|juntar|junta|join)(?: las)? (?:lineas|lines)$/, label: "Unir líneas", fn: () => lineOp("join") },
+  { re: /^(?:buscar|busca|mostrar|muestra|ver|find|show)(?: los| las| all)? (?:todos?|pendientes|fixme|todos? y fixme|todo comments)$/, label: "Buscar TODO", fn: () => { actions.todos?.(); return t("Buscando TODO y FIXME"); } },
+  { re: /^(?:estadisticas|estadisticas del proyecto|mostrar estadisticas|stats|project stats|statistics)$/, label: "Estadísticas", fn: () => { actions.stats?.(); return t("Estadísticas del proyecto"); } },
   { re: /^(?:buscar|busca|find|search(?: for)?) (.+)$/, label: "Buscar", fn: (m, raw) => { const term = raw.replace(/^\S+(\s+for)?\s+/i, ""); if (!findNext(term)) throw new Error(t("No se encontró «{0}»", term)); return t("Encontrado «{0}»", term); } },
   { re: /^(?:renombrar|renombra|rename) (.+?) (?:a|por|como|to) (.+)$/, label: "Renombrar", fn: (m, raw) => {
     const r = raw.match(/^\S+\s+(.+?)\s+(?:a|por|como|to)\s+(.+)$/i);

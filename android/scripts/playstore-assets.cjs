@@ -231,7 +231,7 @@ async function feature(browser, rawPng) {
     <div class="logo"><svg viewBox="0 0 108 108"><defs><linearGradient id="g" x1="36" y1="74" x2="72" y2="38" gradientUnits="userSpaceOnUse"><stop stop-color="#38BDF8"/><stop offset="1" stop-color="#A78BFA"/></linearGradient></defs><path d="M33 79 L54 33 L75 79" stroke="url(#g)" stroke-width="9.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/><rect x="44" y="59.5" width="20" height="6.2" rx="3.1" fill="#E9ECF4"/></svg></div>
     <h1>Aurelius IDE</h1>
     <p>Programa en Android con un editor de verdad: Git, IA y vista previa en vivo.</p>
-    <div class="chips"><span>Equipo de IA</span><span>Voz</span><span>Git</span><span>40 herramientas</span></div>
+    <div class="chips"><span>Equipo de IA</span><span>Voz</span><span>Git</span><span>50 herramientas</span></div>
     <div class="phone"><img src="${img}"/></div>
   </body></html>`);
   await page.screenshot({ path: path.join(OUT, "feature-graphic.jpg"), type: "jpeg", quality: 92 });
@@ -334,7 +334,7 @@ async function phone(browser) {
     ["ai", "IA integrada: <span>explica, corrige y crea</span>", "Claude, OpenAI, Gemini, OpenRouter u Ollama. Tus claves, solo en tu teléfono."],
     ["git", "<span>Git</span> en tu bolsillo", "Clona, haz commit, push y pull con GitHub o GitLab."],
     ["preview", "Vista previa <span>en vivo</span>", "Tus webs se recargan solas al guardar. Markdown y JavaScript con consola."],
-    ["tools", "<span>40 herramientas</span> para desarrolladores", "cURL → código, Docker, HTTP, JSON, regex, JWT, SQL, QR y más. Sin conexión."]
+    ["tools", "<span>50 herramientas</span> para desarrolladores", "JSON → tipos, SQL, Docker, cURL, regex, JWT, subredes, SVG y más. Sin conexión."]
   ];
   let i = 1;
   for (const [key, title, sub] of plan) {

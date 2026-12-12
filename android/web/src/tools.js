@@ -13,6 +13,8 @@ import { render as renderMd } from "./markdown.js";
 import { userSnippets, saveUserSnippets, LANG_OPTIONS, groupOf } from "./snippets.js";
 import * as X from "./tools-extra.js";
 import "./tools-extra.css";
+import * as Y from "./tools-more.js";
+import "./tools-more.css";
 
 /* ------------------------------------------------------------------ */
 /* Utilidades                                                          */
@@ -456,6 +458,16 @@ const TOOLS = [
   { id: "mock", name: "Datos de prueba", icon: "wand", desc: "JSON, CSV o SQL con datos falsos", custom: "mock" },
   { id: "tz", name: "Zonas horarias", icon: "globe", desc: "La misma hora en todo el mundo", custom: "tz" },
   { id: "semver", name: "Versiones semver", icon: "rocket", desc: "Rangos, comparar e incrementar", custom: "semver" },
+  { id: "types", name: "JSON → tipos", icon: "json", desc: "TypeScript, Zod, Rust, Go y Python", custom: "types" },
+  { id: "sqlgen", name: "JSON → SQL", icon: "database", desc: "CREATE TABLE e INSERT por dialecto", custom: "sqlgen" },
+  { id: "contrast", name: "Contraste WCAG", icon: "contrast", desc: "AA y AAA con vista previa", custom: "contrast" },
+  { id: "svg", name: "SVG", icon: "vector", desc: "Optimiza, data URI y componente React", custom: "svg" },
+  { id: "minify", name: "Minificar", icon: "minimize", desc: "CSS, HTML, JSON y SQL", custom: "minify" },
+  { id: "env", name: ".env", icon: "sliders", desc: "Valida y convierte a JSON o compose", custom: "env" },
+  { id: "cidr", name: "Subredes IPv4", icon: "network", desc: "CIDR, máscaras, rangos y división", custom: "cidr" },
+  { id: "commit", name: "Commit convencional", icon: "commit", desc: "Mensajes feat, fix… con vista previa", custom: "commit" },
+  { id: "clamp", name: "Tipografía fluida", icon: "text-size", desc: "clamp() y escala modular", custom: "clamp" },
+  { id: "unicode", name: "Inspector Unicode", icon: "pilcrow", desc: "Caracteres invisibles y confusables", custom: "unicode" },
   { id: "cron", name: "Cron", icon: "timer", desc: "Explica y calcula próximas ejecuciones", custom: "cron" },
   { id: "qr", name: "Código QR", icon: "qr", desc: "Genera QR de URL o texto", custom: "qr" },
   { id: "gradient", name: "Gradientes CSS", icon: "brush", desc: "Diseña y copia el CSS", custom: "gradient" },
@@ -1539,6 +1551,573 @@ const CUSTOM = {
     run();
   },
 
+  types(body) {
+    const KEY = "aurelius.mobile.types.v1";
+    const st = recall(KEY, { json: TYPES_SAMPLE, root: "Root", lang: "ts" });
+    if (!Y.TYPE_TARGETS.some(([id]) => id === st.lang)) st.lang = "ts";
+    body.innerHTML = `
+      ${inputBox('{"id": 1, "nombre": "Ana"}', 8)}
+      <label class="set-row xt-card"><span><b>Nombre raíz</b><small>Nombre del tipo principal</small></span><input class="field-like mono ty-root xt-num-wide" value="${esc(st.root)}" autocapitalize="off" autocorrect="off" spellcheck="false"/></label>
+      <div class="seg xt-seg">${Y.TYPE_TARGETS.map(([id, label]) => `<button data-ty="${id}" class="${id === st.lang ? "on" : ""}" data-no-i18n>${label}</button>`).join("")}</div>
+      <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>`;
+    const ta = $("textarea", body), out = $(".tool-result", body), rootIn = $(".ty-root", body);
+    const sel = editor.selection();
+    ta.value = sel && /^\s*[[{]/.test(sel) ? sel.trim() : st.json;
+    let result = "";
+    const run = () => {
+      st.json = ta.value;
+      st.root = rootIn.value.trim() || "Root";
+      remember(KEY, st);
+      result = "";
+      out.classList.remove("err");
+      if (!ta.value.trim()) { out.textContent = ""; return; }
+      try { result = Y.jsonToTypes(ta.value, st.lang, st.root); out.textContent = result; } catch (err) { out.classList.add("err"); out.textContent = tr(err.message); }
+    };
+    ta.addEventListener("input", run);
+    rootIn.addEventListener("input", run);
+    wireInput(body, run);
+    wireOutput(body, () => result);
+    body.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-ty]");
+      if (!b) return;
+      st.lang = b.dataset.ty;
+      for (const x of body.querySelectorAll("[data-ty]")) x.classList.toggle("on", x === b);
+      run();
+    });
+    run();
+  },
+
+  sqlgen(body) {
+    const KEY = "aurelius.mobile.sqlgen.v1";
+    const st = recall(KEY, { json: SQL_SAMPLE, table: "usuarios", pk: "id", dialect: "postgres" });
+    if (!Y.SQL_DIALECTS.some(([id]) => id === st.dialect)) st.dialect = "postgres";
+    body.innerHTML = `
+      ${inputBox('[{"id": 1, "nombre": "Ana"}]', 8)}
+      <div class="gen-opts">
+        <label class="set-row"><span><b>Tabla</b></span><input class="field-like mono sg-table xt-num-wide" value="${esc(st.table)}" autocapitalize="off" autocorrect="off" spellcheck="false"/></label>
+        <label class="set-row"><span><b>Clave primaria</b><small>Columna existente o nueva autoincremental; vacío: ninguna</small></span><input class="field-like mono sg-pk xt-num-wide" value="${esc(st.pk)}" placeholder="id" autocapitalize="off" autocorrect="off" spellcheck="false"/></label>
+      </div>
+      <div class="seg xt-seg">${Y.SQL_DIALECTS.map(([id, label]) => `<button data-sg="${id}" class="${id === st.dialect ? "on" : ""}" data-no-i18n>${label}</button>`).join("")}</div>
+      <div class="http-meta sg-meta"></div>
+      <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>`;
+    const ta = $("textarea", body), out = $(".tool-result", body), meta = $(".sg-meta", body);
+    const sel = editor.selection();
+    ta.value = sel && /^\s*[[{]/.test(sel) ? sel.trim() : st.json;
+    let result = "";
+    const run = () => {
+      st.json = ta.value;
+      st.table = $(".sg-table", body).value.trim();
+      st.pk = $(".sg-pk", body).value.trim();
+      remember(KEY, st);
+      result = ""; meta.innerHTML = "";
+      out.classList.remove("err");
+      if (!ta.value.trim()) { out.textContent = ""; return; }
+      try {
+        result = Y.jsonToSql(ta.value, { dialect: st.dialect, table: st.table || "datos", pk: st.pk });
+        out.textContent = result;
+        const data = JSON.parse(ta.value);
+        const rows = Array.isArray(data) ? data : [data];
+        const cols = new Set(rows.flatMap((r) => Object.keys(r)));
+        meta.innerHTML = `<span>${esc(rows.length === 1 ? tt("1 fila") : tt("{0} filas", rows.length))}</span><span>${esc(cols.size === 1 ? tt("1 columna") : tt("{0} columnas", cols.size))}</span>`;
+      } catch (err) { out.classList.add("err"); out.textContent = tr(err.message); }
+    };
+    body.addEventListener("input", run);
+    wireInput(body, run);
+    wireOutput(body, () => result);
+    body.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-sg]");
+      if (!b) return;
+      st.dialect = b.dataset.sg;
+      for (const x of body.querySelectorAll("[data-sg]")) x.classList.toggle("on", x === b);
+      run();
+    });
+    run();
+  },
+
+  contrast(body) {
+    const KEY = "aurelius.mobile.contrast.v1";
+    const st = recall(KEY, { fg: "#38bdf8", bg: "#ffffff", target: 4.5 });
+    const LEVELS = [["aaNormal", "AA · texto normal", "4.5:1"], ["aaLarge", "AA · texto grande", "3:1"], ["aaaNormal", "AAA · texto normal", "7:1"], ["aaaLarge", "AAA · texto grande", "4.5:1"], ["ui", "Componentes e iconos", "3:1"]];
+    const TARGETS = [[4.5, "AA"], [7, "AAA"], [3, "Grande y UI"]];
+    const field = (k, label) => `<div class="xt-field"><small>${label}</small><div class="color-row"><input type="color" class="color-pick ct-pick" data-ct="${k}"/><input class="field-like mono ct-in" data-ct="${k}" autocapitalize="off" autocorrect="off" spellcheck="false"/></div></div>`;
+    body.innerHTML = `
+      <div class="ct-preview"><b class="ct-aa">Aa</b><div class="ct-lines"><p class="ct-large">Texto grande</p><p class="ct-normal">Texto normal de 16 px para leer con comodidad.</p></div><span class="ct-ui">${icon("check", 16)}</span></div>
+      <div class="xt-fields">${field("fg", "Texto")}${field("bg", "Fondo")}</div>
+      <div class="ct-score"><div><b class="ct-ratio mono" data-no-i18n></b><small class="ct-verdict"></small></div><button class="btn small" data-ct-swap>${icon("replace", 15)} Invertir</button></div>
+      <div class="ct-grid"></div>
+      <p class="xt-label">Sugerir color de texto</p>
+      <div class="tool-actions"><div class="seg xt-seg ct-target">${TARGETS.map(([v, l]) => `<button data-ct-t="${v}" class="${v === Number(st.target) ? "on" : ""}">${l}</button>`).join("")}</div><button class="btn primary xt-gen" data-ct-sug>${icon("wand", 16)} Sugerir</button></div>
+      <div class="color-values ct-sug"></div>`;
+    const ins = { fg: $('.ct-in[data-ct="fg"]', body), bg: $('.ct-in[data-ct="bg"]', body) };
+    const picks = { fg: $('.ct-pick[data-ct="fg"]', body), bg: $('.ct-pick[data-ct="bg"]', body) };
+    ins.fg.value = st.fg; ins.bg.value = st.bg;
+    let cur = null;
+    const run = (from) => {
+      const c = {};
+      for (const k of ["fg", "bg"]) {
+        c[k] = Y.parseCssColor(ins[k].value);
+        ins[k].classList.toggle("bad", !c[k]);
+        if (c[k] && from !== k) picks[k].value = Y.toHex(c[k]);
+      }
+      if (!c.fg || !c.bg) { $(".ct-ratio", body).textContent = "—"; $(".ct-verdict", body).textContent = tt("Color no válido."); cur = null; return; }
+      cur = c;
+      st.fg = ins.fg.value.trim(); st.bg = ins.bg.value.trim();
+      remember(KEY, st);
+      const pv = $(".ct-preview", body);
+      pv.style.background = Y.toHex(c.bg);
+      pv.style.color = Y.toHex(c.fg);
+      const ratio = Y.contrastRatio(c.fg, c.bg);
+      const lv = Y.wcagLevels(ratio);
+      $(".ct-ratio", body).textContent = `${(Math.floor(ratio * 100) / 100).toFixed(2)}:1`;
+      $(".ct-verdict", body).textContent = lv.aaaNormal ? tt("Excelente: cumple AAA") : lv.aaNormal ? tt("Bien: cumple AA") : lv.aaLarge ? tt("Solo para texto grande") : tt("Contraste insuficiente");
+      $(".ct-score", body).className = `ct-score ${lv.aaNormal ? "ok" : lv.aaLarge ? "mid" : "bad"}`;
+      $(".ct-grid", body).innerHTML = LEVELS.map(([k, label, min]) => `<div class="ct-badge ${lv[k] ? "ok" : "bad"}">${icon(lv[k] ? "check" : "x", 15)}<span><b>${label}</b><small data-no-i18n>${min}</small></span></div>`).join("");
+      $(".ct-sug", body).innerHTML = "";
+    };
+    const suggest = () => {
+      if (!cur) return toast(tt("Color no válido."));
+      const hex = Y.suggestForeground(cur.fg, cur.bg, Number(st.target));
+      const box = $(".ct-sug", body);
+      if (!hex) { box.innerHTML = `<p class="muted small-note">${esc(tt("Ningún tono de este color alcanza {0}:1 sobre este fondo.", st.target))}</p>`; return; }
+      const r = Y.contrastRatio(Y.parseCssColor(hex), cur.bg);
+      box.innerHTML = `<div class="ct-sug-row"><i style="background:${hex}"></i><button class="kv" data-copy="${hex}"><span>${(Math.floor(r * 100) / 100).toFixed(2)}:1</span><code>${hex}</code>${icon("copy", 14)}</button><button class="btn small" data-ct-apply="${hex}">Aplicar</button></div>`;
+    };
+    for (const k of ["fg", "bg"]) {
+      picks[k].addEventListener("input", () => { ins[k].value = picks[k].value; run(k); });
+      ins[k].addEventListener("input", () => run(k));
+    }
+    wireCopy(body);
+    body.addEventListener("click", (e) => {
+      if (e.target.closest("[data-ct-swap]")) { [ins.fg.value, ins.bg.value] = [ins.bg.value, ins.fg.value]; run(); return; }
+      const tg = e.target.closest("[data-ct-t]");
+      if (tg) { st.target = Number(tg.dataset.ctT); remember(KEY, st); for (const x of body.querySelectorAll("[data-ct-t]")) x.classList.toggle("on", x === tg); if ($(".ct-sug", body).innerHTML) suggest(); return; }
+      if (e.target.closest("[data-ct-sug]")) { suggest(); return; }
+      const ap = e.target.closest("[data-ct-apply]");
+      if (ap) { ins.fg.value = ap.dataset.ctApply; run(); }
+    });
+    run();
+  },
+
+  svg(body) {
+    const KEY = "aurelius.mobile.svg.v1";
+    const TABS = [["opt", "Optimizado"], ["uri", "Data URI"], ["css", "CSS"], ["jsx", "React"]];
+    const st = recall(KEY, { src: SVG_SAMPLE, decimals: 2, tab: "opt", name: "Icono" });
+    if (!TABS.some(([id]) => id === st.tab)) st.tab = "opt";
+    body.innerHTML = `
+      ${inputBox("<svg viewBox=\"0 0 24 24\">…</svg>", 7)}
+      <div class="svg-stage"><img class="svg-img" alt=""/><p class="muted small-note svg-bad" hidden>No se puede mostrar este SVG.</p></div>
+      <div class="gen-opts">
+        <label class="set-row"><span><b>Decimales</b><small>Redondeo al optimizar</small></span><input type="range" min="0" max="5" value="${Number(st.decimals)}" class="svg-dec"/><output class="mono">${Number(st.decimals)}</output></label>
+        <label class="set-row"><span><b>Componente</b><small>Nombre para React</small></span><input class="field-like mono svg-name xt-num-wide" value="${esc(st.name)}" autocapitalize="off" autocorrect="off" spellcheck="false"/></label>
+      </div>
+      <div class="http-meta svg-meta"></div>
+      <div class="seg xt-seg">${TABS.map(([id, label]) => `<button data-svg-tab="${id}" class="${id === st.tab ? "on" : ""}">${label}</button>`).join("")}</div>
+      <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>
+      <button class="btn xt-wide" data-svg-use>${icon("wand", 16)} Usar el optimizado como entrada</button>`;
+    const ta = $("textarea", body), out = $(".tool-result", body), img = $(".svg-img", body), meta = $(".svg-meta", body);
+    const sel = editor.selection();
+    ta.value = sel && /<svg[\s>]/i.test(sel) ? sel.trim() : st.src;
+    let result = "", optimized = "";
+    img.addEventListener("error", () => { if (img.getAttribute("src")) { img.hidden = true; $(".svg-bad", body).hidden = false; } });
+    img.addEventListener("load", () => { img.hidden = false; $(".svg-bad", body).hidden = true; });
+    const run = () => {
+      st.src = ta.value;
+      st.decimals = Number($(".svg-dec", body).value);
+      st.name = $(".svg-name", body).value.trim() || "Icono";
+      $("output", body).textContent = st.decimals;
+      remember(KEY, st);
+      result = ""; optimized = ""; meta.innerHTML = "";
+      out.classList.remove("err");
+      if (!ta.value.trim()) { out.textContent = ""; img.removeAttribute("src"); img.hidden = true; return; }
+      try {
+        optimized = Y.svgOptimize(ta.value, { decimals: st.decimals });
+        const uri = Y.svgDataUri(optimized);
+        result = st.tab === "opt" ? optimized : st.tab === "uri" ? uri : st.tab === "css" ? `background-image: url("${uri}");` : Y.svgToJsx(optimized, st.name);
+        out.textContent = result;
+        // Vista previa segura: como imagen (los scripts de un SVG no se ejecutan en <img>).
+        img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(Y.svgWithNs(optimized))}`;
+        const a = Y.byteSize(ta.value), b = Y.byteSize(optimized);
+        const pct = a ? Math.round(((a - b) / a) * 100) : 0;
+        meta.innerHTML = `<span data-no-i18n>${Y.formatBytes(a)} → ${Y.formatBytes(b)}</span><span class="http-status ${pct > 0 ? "ok" : "warn"}" data-no-i18n>${pct > 0 ? "−" : ""}${Math.abs(pct)}%</span><span>${esc(tt("data URI: {0}", Y.formatBytes(Y.byteSize(uri))))}</span>`;
+      } catch (err) {
+        out.classList.add("err"); out.textContent = tr(err.message);
+        img.removeAttribute("src"); img.hidden = true;
+      }
+    };
+    body.addEventListener("input", run);
+    wireInput(body, run);
+    wireOutput(body, () => result);
+    body.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-svg-tab]");
+      if (b) { st.tab = b.dataset.svgTab; for (const x of body.querySelectorAll("[data-svg-tab]")) x.classList.toggle("on", x === b); run(); return; }
+      if (e.target.closest("[data-svg-use]")) {
+        if (!optimized) return toast(tt("No hay resultado"));
+        ta.value = optimized; run(); toast(tt("Listo"));
+      }
+    });
+    run();
+  },
+
+  minify(body) {
+    const KEY = "aurelius.mobile.minify.v1";
+    const st = recall(KEY, { text: MINIFY_SAMPLE, lang: "css", mode: "min" });
+    if (!Y.MINIFY_LANGS.some(([id]) => id === st.lang)) st.lang = "css";
+    body.innerHTML = `
+      ${inputBox("Pega CSS, HTML, JSON o SQL…", 8)}
+      <div class="seg xt-seg">${Y.MINIFY_LANGS.map(([id, label]) => `<button data-mn="${id}" data-no-i18n>${label}</button>`).join("")}</div>
+      <div class="seg xt-seg"><button data-mn-mode="min">${icon("minimize", 14)} Minificar</button><button data-mn-mode="pretty">${icon("maximize", 14)} Embellecer</button></div>
+      <div class="http-meta mn-meta"></div>
+      <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>`;
+    const ta = $("textarea", body), out = $(".tool-result", body), meta = $(".mn-meta", body);
+    const sel = editor.selection();
+    ta.value = sel || st.text;
+    if (sel) {
+      const s = sel.trim();
+      st.lang = /^[[{]/.test(s) ? "json" : /^</.test(s) ? "html" : /^(select|insert|update|delete|create|with|alter)\b/i.test(s) ? "sql" : "css";
+    }
+    let result = "";
+    const run = () => {
+      const pretty = st.lang === "css" || st.lang === "json";
+      if (!pretty) st.mode = "min";
+      for (const x of body.querySelectorAll("[data-mn]")) x.classList.toggle("on", x.dataset.mn === st.lang);
+      for (const x of body.querySelectorAll("[data-mn-mode]")) { x.classList.toggle("on", x.dataset.mnMode === st.mode); x.disabled = x.dataset.mnMode === "pretty" && !pretty; }
+      st.text = ta.value;
+      remember(KEY, st);
+      result = ""; meta.innerHTML = "";
+      out.classList.remove("err");
+      if (!ta.value.trim()) { out.textContent = ""; return; }
+      try {
+        const r = Y.minify(ta.value, st.lang, st.mode);
+        result = r.out;
+        out.textContent = result;
+        const cls = r.saved > 0 ? "ok" : "warn";
+        meta.innerHTML = `<span data-no-i18n>${Y.formatBytes(r.before)} → ${Y.formatBytes(r.after)}</span><span class="http-status ${cls}" data-no-i18n>${r.saved > 0 ? "−" : "+"}${Math.abs(r.pct)}%</span><span>${esc(r.saved > 0 ? tt("ahorro de {0}", Y.formatBytes(r.saved)) : tt("{0} más", Y.formatBytes(-r.saved)))}</span>`;
+      } catch (err) { out.classList.add("err"); out.textContent = tr(err.message); }
+    };
+    ta.addEventListener("input", run);
+    wireInput(body, run);
+    wireOutput(body, () => result);
+    body.addEventListener("click", (e) => {
+      const l = e.target.closest("[data-mn]");
+      if (l) { st.lang = l.dataset.mn; run(); return; }
+      const m = e.target.closest("[data-mn-mode]");
+      if (m && !m.disabled) { st.mode = m.dataset.mnMode; run(); }
+    });
+    run();
+  },
+
+  env(body) {
+    // Los valores de un .env suelen ser secretos: solo se recuerdan las opciones, nunca el texto.
+    const KEY = "aurelius.mobile.env.v1";
+    const TABS = [["json", "JSON"], ["docker", "docker -e"], ["compose", "compose"], ["example", ".env.example"]];
+    const st = recall(KEY, { tab: "json", show: false });
+    if (!TABS.some(([id]) => id === st.tab)) st.tab = "json";
+    body.innerHTML = `
+      ${inputBox("CLAVE=valor", 8)}
+      <div class="env-head"><span class="env-sum"></span><button class="chip" data-env-show></button></div>
+      <div class="env-problems"></div>
+      <div class="env-list"></div>
+      <div class="seg xt-seg">${TABS.map(([id, label]) => `<button data-env-tab="${id}" class="${id === st.tab ? "on" : ""}" data-no-i18n>${label}</button>`).join("")}</div>
+      <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>
+      <button class="btn primary xt-wide" data-env-write>${icon("file-plus", 17)} Crear .env.example en el proyecto</button>`;
+    const ta = $("textarea", body), out = $(".tool-result", body);
+    const sel = editor.selection();
+    ta.value = sel && /^\s*(export\s+)?[A-Za-z_]\w*\s*=/m.test(sel) ? sel : ENV_SAMPLE;
+    let result = "", parsed = { entries: [], problems: [] };
+    const mask = (v) => (v === "" ? "" : "•".repeat(Math.min(14, Math.max(6, v.length))));
+    const run = () => {
+      remember(KEY, st);
+      const btn = $("[data-env-show]", body);
+      btn.innerHTML = `${icon(st.show ? "lock" : "eye", 14)}${st.show ? "Ocultar valores" : "Mostrar valores"}`;
+      parsed = Y.parseEnv(ta.value);
+      const { entries, problems } = parsed;
+      const bad = entries.filter((e) => e.issues.length).length;
+      $(".env-sum", body).textContent = entries.length ? `${entries.length === 1 ? tt("1 variable") : tt("{0} variables", entries.length)}${bad ? ` · ${bad === 1 ? tt("1 con avisos") : tt("{0} con avisos", bad)}` : ""}` : tt("Sin variables");
+      $(".env-problems", body).innerHTML = problems.length ? `<p class="xt-note">${problems.map((p) => esc(`${tt("Línea {0}", p.line)}: ${tt(p.msg)}`)).join("<br/>")}</p>` : "";
+      $(".env-list", body).innerHTML = entries.map((e) => `<div class="env-row ${e.issues.length ? "warn" : ""}" data-copy="${esc(e.value)}" role="button" tabindex="0">
+          <div class="env-main"><b class="mono" data-no-i18n>${esc(e.key || "∅")}</b><small class="mono ${st.show ? "" : "masked"}" data-no-i18n>${e.value === "" ? `<i>${esc(tt("(vacía)"))}</i>` : esc(st.show ? e.value.replace(/\n/g, "⏎") : mask(e.value))}</small></div>
+          ${e.issues.length ? `<div class="env-tags">${e.issues.map((x) => `<span>${esc(tr(x))}</span>`).join("")}</div>` : ""}
+        </div>`).join("");
+      out.classList.remove("err");
+      result = st.tab === "json" ? Y.envToJson(entries) : st.tab === "docker" ? Y.envToDocker(entries) : st.tab === "compose" ? Y.envToCompose(entries) : Y.envExample(ta.value);
+      if (!entries.length && st.tab !== "example") result = "";
+      out.textContent = result;
+    };
+    ta.addEventListener("input", run);
+    wireInput(body, run);
+    wireOutput(body, () => result);
+    body.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-env-tab]");
+      if (b) { st.tab = b.dataset.envTab; for (const x of body.querySelectorAll("[data-env-tab]")) x.classList.toggle("on", x === b); run(); return; }
+      if (e.target.closest("[data-env-show]")) { st.show = !st.show; run(); return; }
+      if (e.target.closest("[data-env-write]")) {
+        if (!parsed.entries.length) return toast(tt("Sin variables"));
+        writeProjectFiles({ ".env.example": `${Y.envExample(ta.value).replace(/\n+$/, "")}\n` });
+        return;
+      }
+      const row = e.target.closest(".env-row");
+      if (row) { await call("clipboard.set", { text: row.dataset.copy }); toast(tt("Valor copiado")); }
+    });
+    run();
+  },
+
+  cidr(body) {
+    const KEY = "aurelius.mobile.cidr.v1";
+    const EXAMPLES = ["192.168.1.10/24", "10.0.0.0/8", "172.16.5.4/20", "100.64.0.1/10", "203.0.113.7/29"];
+    const st = recall(KEY, { input: "192.168.1.10/24", split: 4 });
+    body.innerHTML = `
+      <input class="field-like mono ci-in" placeholder="192.168.1.10/24 o 10.0.0.5 255.255.0.0" autocapitalize="off" autocorrect="off" spellcheck="false" inputmode="decimal" enterkeyhint="done"/>
+      <div class="xt-chips">${EXAMPLES.map((x) => `<button class="chip mono" data-ci="${x}" data-no-i18n>${x}</button>`).join("")}</div>
+      <div class="sv-verdict ci-head"></div>
+      <div class="color-values ci-out"></div>
+      <p class="xt-label">Dividir en subredes</p>
+      <label class="set-row xt-card"><span><b>Número de subredes</b><small class="ci-note"></small></span><input class="field-like mono ci-n xt-num" inputmode="numeric" maxlength="6" value="${Number(st.split) || 4}"/></label>
+      <div class="tool-out"><pre class="tool-result mono ci-list" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>`;
+    const input = $(".ci-in", body), head = $(".ci-head", body);
+    input.value = st.input;
+    let result = "";
+    const run = () => {
+      st.input = input.value;
+      st.split = Number($(".ci-n", body).value.replace(/\D/g, "")) || 1;
+      remember(KEY, st);
+      const outEl = $(".tool-result", body);
+      result = "";
+      try {
+        const i = Y.cidrInfo(input.value);
+        input.classList.remove("bad");
+        head.className = "sv-verdict ci-head ok";
+        head.innerHTML = `${icon("network", 18)}<div><b class="mono" data-no-i18n>${esc(i.cidr)}</b><small>${esc(tt(i.scope))} · ${esc(tt("clase {0}", i.cls))} · ${esc(i.hosts === 1 ? tt("1 host") : tt("{0} hosts", i.hosts.toLocaleString(locale())))}</small></div>`;
+        const rows = [["Red", i.network], ["Broadcast", i.broadcast], ["Primer host", i.first], ["Último host", i.last], ["Hosts útiles", String(i.hosts)], ["Direcciones", String(i.total)], ["Máscara", `${i.mask} (/${i.prefix})`], ["Wildcard", i.wildcard], ["Máscara bin.", i.maskBinary], ["IP bin.", i.ipBinary], ["IP hex", i.hex]];
+        $(".ci-out", body).innerHTML = rows.map(([k, v]) => `<button class="kv ${/bin/.test(k) ? "ci-bin" : ""}" data-copy="${esc(v)}"><span>${esc(k)}</span><code>${esc(v)}</code>${icon("copy", 14)}</button>`).join("");
+        try {
+          const s = Y.cidrSplit(input.value, st.split);
+          const hosts = s.subnets[0].hosts;
+          $(".ci-note", body).textContent = `${s.count !== st.split ? tt("Se crean {0} de /{1} (potencia de 2)", s.count, s.prefix) : tt("{0} subredes /{1}", s.count, s.prefix)} · ${hosts === 1 ? tt("1 host cada una") : tt("{0} hosts cada una", hosts)}`;
+          const w = Math.max(...s.subnets.map((x) => x.cidr.length));
+          result = s.subnets.map((x) => `${x.cidr.padEnd(w)}  ${x.first} – ${x.last}`).join("\n") + (s.truncated ? `\n… ${tt("y {0} más", s.count - s.subnets.length)}` : "");
+          outEl.classList.remove("err");
+          outEl.textContent = result;
+        } catch (err) { outEl.classList.add("err"); outEl.textContent = tr(err.message); $(".ci-note", body).textContent = ""; }
+      } catch (err) {
+        input.classList.toggle("bad", Boolean(input.value.trim()));
+        head.className = "sv-verdict ci-head bad";
+        head.innerHTML = `${icon("info", 18)}<div><b>${esc(tr(err.message))}</b></div>`;
+        $(".ci-out", body).innerHTML = "";
+        $(".ci-note", body).textContent = "";
+        outEl.classList.remove("err");
+        outEl.textContent = "";
+      }
+    };
+    body.addEventListener("input", run);
+    wireCopy(body);
+    wireOutput(body, () => result);
+    body.addEventListener("click", (e) => {
+      const c = e.target.closest("[data-ci]");
+      if (c) { input.value = c.dataset.ci; run(); }
+    });
+    run();
+  },
+
+  commit(body) {
+    const KEY = "aurelius.mobile.commit.v1";
+    const st = recall(KEY, { type: "feat", scope: "", breaking: false, breakingNote: "", subject: "", body: "", footer: "" });
+    body.innerHTML = `
+      <div class="gen-opts">
+        <label class="set-row"><span><b>Tipo</b><small class="cc-desc"></small></span><select class="field-like xt-select cc-type">${Y.COMMIT_TYPES.map(([id]) => `<option value="${id}" data-raw>${id}</option>`).join("")}</select></label>
+        <label class="set-row"><span><b>Ámbito</b><small>Opcional: api, ui, auth…</small></span><input class="field-like mono xt-num-wide cc-scope" autocapitalize="off" autocorrect="off" spellcheck="false"/></label>
+        <label class="set-row"><span><b>Cambio incompatible</b><small>Añade «!» y BREAKING CHANGE</small></span><input type="checkbox" class="switch cc-breaking"/></label>
+      </div>
+      <label class="xt-field cc-bnote-field"><small>Qué se rompe</small><textarea class="tool-text cc-bnote" rows="2" placeholder="Qué deja de funcionar y cómo migrar"></textarea></label>
+      <div class="xt-field"><small class="cc-count-row"><span>Descripción</span><b class="cc-count mono" data-no-i18n></b></small><input class="field-like cc-subject" maxlength="120" placeholder="añade inicio de sesión con GitHub" autocapitalize="off" enterkeyhint="next"/></div>
+      <textarea class="tool-text cc-body" rows="4" placeholder="Cuerpo (opcional): qué cambia y por qué"></textarea>
+      <label class="xt-field"><small>Pie · issues que cierra (12, 15) o texto libre</small><input class="field-like mono cc-footer" placeholder="Closes #12" autocapitalize="off" autocorrect="off" spellcheck="false"/></label>
+      <div class="cc-warn"></div>
+      <div class="tool-out"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>
+      <div class="tool-actions cc-actions"><button class="btn ghost" data-cc-new>${icon("x", 16)} Vaciar</button><button class="btn primary" data-cc-git>${icon("commit", 17)} Usar en Git</button></div>`;
+    const el = (s) => $(s, body);
+    el(".cc-type").value = st.type; el(".cc-scope").value = st.scope; el(".cc-breaking").checked = st.breaking;
+    el(".cc-bnote").value = st.breakingNote; el(".cc-subject").value = st.subject; el(".cc-body").value = st.body; el(".cc-footer").value = st.footer;
+    let result = "";
+    const run = () => {
+      Object.assign(st, { type: el(".cc-type").value, scope: el(".cc-scope").value, breaking: el(".cc-breaking").checked, breakingNote: el(".cc-bnote").value, subject: el(".cc-subject").value, body: el(".cc-body").value, footer: el(".cc-footer").value });
+      remember(KEY, st);
+      el(".cc-bnote-field").hidden = !st.breaking;
+      el(".cc-desc").textContent = tt(Y.COMMIT_TYPES.find(([id]) => id === st.type)?.[1] || "");
+      result = st.subject.trim() ? Y.buildCommit(st) : "";
+      el(".tool-result").textContent = result;
+      const len = Y.buildCommit(st).split("\n")[0].length;
+      el(".cc-count").textContent = `${len}/72`;
+      el(".cc-count").classList.toggle("over", len > 72);
+      const warns = Y.commitWarnings(st).filter((w) => st.subject.trim() || w === "Falta la descripción");
+      el(".cc-warn").innerHTML = warns.map((w) => `<span>${icon("info", 13)}${esc(tt(w))}</span>`).join("");
+    };
+    body.addEventListener("input", run);
+    body.addEventListener("change", run);
+    wireOutput(body, () => result);
+    body.addEventListener("click", (e) => {
+      if (e.target.closest("[data-cc-new]")) {
+        for (const s of [".cc-scope", ".cc-bnote", ".cc-subject", ".cc-body", ".cc-footer"]) el(s).value = "";
+        el(".cc-breaking").checked = false;
+        run();
+        el(".cc-subject").focus();
+        return;
+      }
+      if (e.target.closest("[data-cc-git]")) {
+        if (!result) { toast(tt("Falta la descripción")); el(".cc-subject").focus(); return; }
+        document.dispatchEvent(new CustomEvent("aurelius:commit-message", { detail: result }));
+      }
+    });
+    run();
+  },
+
+  clamp(body) {
+    const KEY = "aurelius.mobile.clamp.v1";
+    const st = recall(KEY, { unit: "rem", minSize: 1, maxSize: 1.5, minVw: 360, maxVw: 1280, root: 16, ratio: 1.25, up: 5, down: 2, prefix: "step", vw: 820 });
+    const num = (cls, v, mode = "decimal") => `<input class="field-like mono ${cls}" inputmode="${mode}" value="${esc(String(v))}" autocapitalize="off" spellcheck="false"/>`;
+    body.innerHTML = `
+      <div class="seg xt-seg cl-unit"><button data-cl-unit="rem" data-no-i18n>rem</button><button data-cl-unit="px" data-no-i18n>px</button></div>
+      <div class="xt-fields">
+        <label class="xt-field"><small>Tamaño mínimo <i class="cl-u" data-no-i18n></i></small>${num("cl-min", st.minSize)}</label>
+        <label class="xt-field"><small>Tamaño máximo <i class="cl-u" data-no-i18n></i></small>${num("cl-max", st.maxSize)}</label>
+        <label class="xt-field"><small>Viewport mínimo (px)</small>${num("cl-vmin", st.minVw, "numeric")}</label>
+        <label class="xt-field"><small>Viewport máximo (px)</small>${num("cl-vmax", st.maxVw, "numeric")}</label>
+      </div>
+      <label class="set-row xt-card cl-root-row"><span><b>Tamaño raíz</b><small>font-size del html, en px</small></span>${num("cl-root xt-num", st.root)}</label>
+      <div class="cl-stage"><p class="cl-sample">Texto fluido</p></div>
+      <label class="set-row xt-card"><span><b>Viewport</b><small class="cl-at mono" data-no-i18n></small></span><input type="range" class="cl-vw" step="1"/></label>
+      <div class="tool-out cl-out1"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>
+      <p class="xt-label">Escala tipográfica</p>
+      <div class="gen-opts">
+        <label class="set-row"><span><b>Proporción</b></span><select class="field-like xt-select cl-ratio">${Y.TYPE_RATIOS.map(([r, name]) => `<option value="${r}">${r} · ${name}</option>`).join("")}</select></label>
+        <label class="set-row"><span><b>Pasos hacia arriba</b></span>${num("cl-up xt-num", st.up, "numeric")}</label>
+        <label class="set-row"><span><b>Pasos hacia abajo</b></span>${num("cl-down xt-num", st.down, "numeric")}</label>
+        <label class="set-row"><span><b>Prefijo</b><small>Nombre de las variables</small></span><input class="field-like mono cl-prefix xt-num-wide" value="${esc(st.prefix)}" autocapitalize="off" autocorrect="off" spellcheck="false"/></label>
+      </div>
+      <div class="cl-scale"></div>
+      <div class="tool-out cl-out2"><pre class="tool-result mono" data-empty="El resultado aparecerá aquí"></pre>${ioButtons()}</div>`;
+    const el = (s) => $(s, body);
+    el(".cl-ratio").value = String(st.ratio);
+    if (!el(".cl-ratio").value) el(".cl-ratio").value = "1.25";
+    let css1 = "", css2 = "";
+    const f = (s) => parseFloat(String(el(s).value).replace(",", "."));
+    const run = () => {
+      for (const b of body.querySelectorAll("[data-cl-unit]")) b.classList.toggle("on", b.dataset.clUnit === st.unit);
+      for (const u of body.querySelectorAll(".cl-u")) u.textContent = `(${st.unit})`;
+      el(".cl-root-row").hidden = st.unit !== "rem";
+      Object.assign(st, { minSize: f(".cl-min"), maxSize: f(".cl-max"), minVw: f(".cl-vmin"), maxVw: f(".cl-vmax"), root: f(".cl-root") || 16, ratio: Number(el(".cl-ratio").value), up: Math.min(12, Math.max(0, parseInt(el(".cl-up").value, 10) || 0)), down: Math.min(6, Math.max(0, parseInt(el(".cl-down").value, 10) || 0)), prefix: el(".cl-prefix").value.trim() || "step" });
+      const out1 = el(".cl-out1 .tool-result"), out2 = el(".cl-out2 .tool-result");
+      css1 = ""; css2 = "";
+      try {
+        const c = Y.fluidClamp(st);
+        const range = el(".cl-vw");
+        range.min = Math.max(200, Math.round(st.minVw - 160));
+        range.max = Math.round(st.maxVw + 320);
+        if (!(st.vw >= Number(range.min) && st.vw <= Number(range.max))) st.vw = Math.round((st.minVw + st.maxVw) / 2);
+        range.value = st.vw;
+        const px = c.at(st.vw);
+        el(".cl-sample").style.fontSize = `${px}px`;
+        el(".cl-at").textContent = `${st.vw}px → ${Math.round(px * 100) / 100}px`;
+        css1 = `font-size: ${c.css};`;
+        out1.classList.remove("err");
+        out1.textContent = css1;
+        const sc = Y.typeScale(st);
+        css2 = sc.css;
+        out2.classList.remove("err");
+        out2.textContent = css2;
+        el(".cl-scale").innerHTML = sc.steps.slice().reverse().map((s) => {
+          const size = Math.min(Math.max(s.min, s.max), Math.max(Math.min(s.min, s.max), s.min + ((s.max - s.min) * (st.vw - st.minVw)) / (st.maxVw - st.minVw)));
+          return `<div class="cl-step"><small class="mono" data-no-i18n>${esc(s.name)} · ${Math.round(size * 10) / 10}px</small><span style="font-size:${Math.min(size, 64)}px" data-no-i18n>Aa Bb</span></div>`;
+        }).join("");
+        remember(KEY, st);
+      } catch (err) {
+        out1.classList.add("err"); out1.textContent = tr(err.message);
+        out2.textContent = ""; el(".cl-scale").innerHTML = "";
+      }
+    };
+    body.addEventListener("input", (e) => {
+      if (e.target.closest(".cl-vw")) st.vw = Number(e.target.value);
+      run();
+    });
+    body.addEventListener("change", run);
+    wireOutput(el(".cl-out1"), () => css1);
+    wireOutput(el(".cl-out2"), () => css2);
+    body.addEventListener("click", (e) => {
+      const u = e.target.closest("[data-cl-unit]");
+      if (!u || u.dataset.clUnit === st.unit) return;
+      // Convierte los tamaños a la nueva unidad para que no cambie el resultado.
+      const R = f(".cl-root") || 16;
+      for (const s of [".cl-min", ".cl-max"]) { const v = f(s); if (Number.isFinite(v)) el(s).value = String(+(u.dataset.clUnit === "px" ? v * R : v / R).toFixed(4)); }
+      st.unit = u.dataset.clUnit;
+      run();
+    });
+    run();
+  },
+
+  unicode(body) {
+    const KEY = "aurelius.mobile.unicode.v1";
+    const MAX = 400;
+    const st = recall(KEY, { text: UNICODE_SAMPLE });
+    body.innerHTML = `
+      ${inputBox("Pega el texto a inspeccionar…", 4)}
+      <div class="http-meta uc-meta"></div>
+      <div class="uc-view mono" data-no-i18n></div>
+      <div class="tool-actions"><button class="btn small primary" data-uc="clean">${icon("wand", 15)} Limpiar invisibles</button><button class="btn small" data-uc="conf">${icon("replace", 15)} Reemplazar confusables</button></div>
+      <div class="tool-out uc-clean" hidden><pre class="tool-result mono" data-empty="(vacío)"></pre>${ioButtons()}<button class="chip uc-use" data-uc="use">${icon("enter", 14)}Usar como entrada</button></div>
+      <div class="uc-wrap"><table class="uc-table"><thead><tr><th></th><th>Código</th><th>Nombre</th><th>UTF-8</th><th>JS</th><th>HTML</th></tr></thead><tbody></tbody></table></div>
+      <p class="muted small-note uc-more"></p>`;
+    const ta = $("textarea", body);
+    const sel = editor.selection();
+    ta.value = sel || st.text;
+    let cleaned = "";
+    const ABBR = { 0xfeff: "BOM", 0xa0: "NBSP", 0xad: "SHY", 0x200b: "ZWSP", 0x200c: "ZWNJ", 0x200d: "ZWJ", 0x200e: "LRM", 0x200f: "RLM", 0x202e: "RLO", 0x202d: "LRO", 0x2060: "WJ", 0x202f: "NNBSP" };
+    const abbr = (r) => (ABBR[r.cp] ? ABBR[r.cp] : r.cp === 0x20 ? "␣" : r.cp < 0x20 ? String.fromCodePoint(0x2400 + r.cp) : r.cp === 0x7f ? "␡"
+      : (r.name || "?").replace(/\(.*?\)/g, "").split(/[\s-]+/).filter(Boolean).map((w) => w[0]).join("").slice(0, 4));
+    const glyph = (r) => (r.kind && r.kind !== "confusable" && r.kind !== "private" || r.cp === 0x20 ? `<i class="uc-ctl">${esc(abbr(r))}</i>` : esc(r.ch));
+    const KIND = { control: "control", invisible: "invisible", bidi: "dirección (bidi)", space: "espacio especial", confusable: "confusable", whitespace: "espacio", private: "uso privado" };
+    const run = () => {
+      st.text = ta.value;
+      remember(KEY, st);
+      const rows = Y.inspectChars(ta.value);
+      const s = Y.unicodeStats(ta.value);
+      const tag = (n, one, many, cls) => (n ? `<span class="uc-tag ${cls}">${esc(n === 1 ? tt(one) : tt(many, n))}</span>` : "");
+      $(".uc-meta", body).innerHTML = rows.length ? `<span>${esc(s.chars === 1 ? tt("1 carácter") : tt("{0} caracteres", s.chars))}</span><span>${esc(tt("{0} bytes UTF-8", s.bytes))}</span>${tag(s.invisible, "1 invisible", "{0} invisibles", "bad")}${tag(s.spaces, "1 espacio raro", "{0} espacios raros", "warn")}${tag(s.confusable, "1 confusable", "{0} confusables", "warn")}${!s.invisible && !s.spaces && !s.confusable ? `<span class="uc-tag ok">${esc(tt("Sin caracteres sospechosos"))}</span>` : ""}` : "";
+      // Texto con los caracteres sospechosos resaltados.
+      let view = "";
+      for (const r of rows.slice(0, 4000)) {
+        if (r.suspicious) view += `<mark class="uc-mark k-${r.kind}" title="${esc(`${r.code} ${r.name}`)}">${r.kind === "confusable" ? esc(r.ch) : esc(abbr(r))}</mark>${r.cp === 10 || r.cp === 0x2028 || r.cp === 0x2029 ? "\n" : ""}`;
+        else view += esc(r.ch);
+      }
+      $(".uc-view", body).innerHTML = view;
+      $(".uc-view", body).hidden = !rows.length;
+      const cell = (v, cls = "") => `<td class="${cls}" data-copy="${esc(v)}">${esc(v)}</td>`;
+      $(".uc-table tbody", body).innerHTML = rows.slice(0, MAX).map((r) => `<tr class="${r.suspicious ? `sus k-${r.kind}` : ""}">
+          <td class="uc-g" data-copy="${esc(r.ch)}">${glyph(r)}</td>${cell(r.code, "mono")}
+          <td class="uc-name"><b data-no-i18n>${esc(r.name || "—")}</b><small>${esc(tt(KIND[r.kind] || r.group))}${r.lookalike ? ` <span data-no-i18n>≈ ${esc(r.lookalike)}</span>` : ""}</small></td>
+          ${cell(r.utf8, "mono")}${cell(r.js, "mono")}${cell(r.html, "mono")}</tr>`).join("");
+      $(".uc-wrap", body).hidden = !rows.length;
+      $(".uc-more", body).textContent = rows.length > MAX ? tt("Se muestran los primeros {0} de {1} caracteres.", MAX, rows.length) : "";
+    };
+    ta.addEventListener("input", run);
+    wireInput(body, run);
+    wireOutput(body, () => cleaned);
+    body.addEventListener("click", async (e) => {
+      const act = e.target.closest("[data-uc]")?.dataset.uc;
+      if (act === "clean" || act === "conf") {
+        cleaned = Y.cleanInvisible(ta.value, { confusables: act === "conf" });
+        const box = $(".uc-clean", body);
+        box.hidden = false;
+        $(".tool-result", box).textContent = cleaned;
+        const n = [...ta.value].length - [...cleaned].length;
+        toast(cleaned === ta.value ? tt("No había nada que limpiar") : act === "clean" ? (n === 1 ? tt("1 carácter eliminado") : tt("{0} caracteres eliminados", n)) : tt("Texto normalizado"));
+        return;
+      }
+      if (act === "use") { ta.value = cleaned; $(".uc-clean", body).hidden = true; run(); return; }
+      const cp = e.target.closest("td[data-copy]");
+      if (cp) { await call("clipboard.set", { text: cp.dataset.copy }); toast(tt("Copiado")); }
+    });
+    run();
+  },
+
   uuid(body) { generator(body, "Cantidad", 5, (n) => Array.from({ length: n }, () => crypto.randomUUID()).join("\n")); },
   lorem(body) { generator(body, "Párrafos", 3, lorem); },
   password(body) {
@@ -1581,6 +2160,82 @@ const CUSTOM = {
     });
   }
 };
+
+/* Estado recordado de las herramientas (localStorage; sin él, se usan los valores por defecto). */
+function recall(key, def) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key));
+    return v && typeof v === "object" ? { ...def, ...v } : { ...def };
+  } catch { return { ...def }; }
+}
+
+function remember(key, value) {
+  try {
+    const s = JSON.stringify(value);
+    if (s.length < 200_000) localStorage.setItem(key, s);
+  } catch { /* nada */ }
+}
+
+function wireCopy(body) {
+  body.addEventListener("click", async (e) => {
+    const cp = e.target.closest("[data-copy]");
+    if (cp) { await call("clipboard.set", { text: cp.dataset.copy }); toast(tt("Copiado")); }
+  });
+}
+
+const TYPES_SAMPLE = `{
+  "id": 42,
+  "nombre": "Ana",
+  "email": null,
+  "activo": true,
+  "puntos": 9.5,
+  "etiquetas": ["admin", "beta"],
+  "direccion": { "ciudad": "Lima", "codigoPostal": "15001" },
+  "pedidos": [
+    { "id": 1, "total": 19.9, "pagado": true },
+    { "id": 2, "total": 5, "cupon": "VERANO" }
+  ]
+}`;
+
+const SQL_SAMPLE = `[
+  { "id": 1, "nombre": "Ana", "email": "ana@ejemplo.com", "activo": true, "saldo": 120.5, "creado": "2026-03-01T10:00:00Z" },
+  { "id": 2, "nombre": "Luis O'Brien", "email": null, "activo": false, "saldo": 0, "creado": "2026-03-02T16:30:00Z" }
+]`;
+
+const SVG_SAMPLE = `<?xml version="1.0" encoding="UTF-8"?>
+<!-- Generado por un editor -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="24" height="24" viewBox="0 0 24 24" version="1.1">
+  <metadata>Datos del editor</metadata>
+  <g fill="none" stroke="#38bdf8" stroke-width="2.0000" stroke-linecap="round" stroke-linejoin="round" inkscape:label="Capa 1">
+    <path d="M 12.000000 2.500000 L 21.500000 7.250000 L 12.000000 12.000000 L 2.500000 7.250000 Z"/>
+    <path d="M 2.500000 16.750000 L 12.000000 21.500000 L 21.500000 16.750000"/>
+    <path d="M 2.500000 12.000000 L 12.000000 16.750000 L 21.500000 12.000000"/>
+  </g>
+</svg>`;
+
+const MINIFY_SAMPLE = `/* Botón principal */
+.boton {
+  display: inline-flex;
+  padding: 12px 20px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #38bdf8, #a78bfa);
+}
+
+.boton:hover > .icono {
+  transform: translateX(2px);
+}`;
+
+const ENV_SAMPLE = `# Servidor
+PORT=3000
+NODE_ENV=development
+
+# Base de datos
+DATABASE_URL="postgres://app:secreto@localhost:5432/app"
+REDIS_URL=
+API_KEY='sk-demo-123' # clave de pruebas
+PORT=8080`;
+
+const UNICODE_SAMPLE = "Hola\u00a0mundo\u200b — раypal.com “citas” 👋🏽\uFEFF";
 
 function generator(body, label, def, fn) {
   body.innerHTML = `

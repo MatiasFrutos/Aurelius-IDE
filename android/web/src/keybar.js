@@ -42,6 +42,7 @@ const SEL = [
   { icon: "select", cmd: "selectNext", label: "Siguiente" },
   { icon: "braces", special: "wrap", label: "Envolver" },
   { icon: "type", special: "case", label: "Aa" },
+  { icon: "sort", special: "lines", label: "Líneas" },
   { label: "//", cmd: "toggleComment", text2: "Comentar" },
   { icon: "indent", cmd: "indentMore", label: "Sangrar" },
   { icon: "trash", special: "del", label: "Borrar" },
@@ -83,6 +84,7 @@ async function special(k) {
       return;
     }
     case "ai": document.dispatchEvent(new CustomEvent("aurelius:ai-selection")); return;
+    case "lines": document.dispatchEvent(new CustomEvent("aurelius:lines")); return;
     case "snippets": {
       const list = snippetsFor(editor.active());
       const choice = await sheet({

@@ -125,6 +125,34 @@ export function sheet({ title, items, subtitle, rawTitle = false }) {
   });
 }
 
+/**
+ * Hoja inferior con contenido propio (HTML). Devuelve {body, close, closed}.
+ * closed es una promesa que se resuelve al cerrar.
+ */
+export function panel({ title, subtitle = "", html = "", className = "", rawTitle = false }) {
+  const root = overlay("sheet-overlay");
+  const el = document.createElement("div");
+  el.className = `sheet sheet-panel ${className}`;
+  el.innerHTML = `
+    <div class="sheet-grip"></div>
+    ${title ? `<div class="sheet-title"${rawTitle ? " data-no-i18n" : ""}>${esc(title)}${subtitle ? `<small>${esc(subtitle)}</small>` : ""}</div>` : ""}
+    <div class="sheet-body">${html}</div>`;
+  root.appendChild(el);
+  let done = false, resolveClosed;
+  const closed = new Promise((r) => { resolveClosed = r; });
+  const close = () => {
+    if (done) return;
+    done = true;
+    unlayer();
+    closeOverlay(root);
+    resolveClosed();
+  };
+  const unlayer = pushLayer(close);
+  root.querySelector(".overlay-scrim").onclick = close;
+  swipeToClose(el, close);
+  return { body: el.querySelector(".sheet-body"), el, close, closed };
+}
+
 function swipeToClose(panel, close) {
   let startY = 0, dy = 0, dragging = false;
   const grip = panel.querySelector(".sheet-grip") || panel;

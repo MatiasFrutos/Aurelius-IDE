@@ -639,7 +639,7 @@ function boardHtml() {
       <p class="or-mission-goal" data-no-i18n>${esc(m.goal)}</p>
       <div class="or-progress ${isRun ? "run" : ""}"><i style="width:${pct}%"></i></div>
       <div class="or-mission-acts">
-        ${isRun ? `<button class="btn small danger" data-act="stop">${icon("stop", 14)}Detener</button>` : `<button class="btn small" data-act="rerun">${icon("reload", 14)}Repetir</button>`}
+        ${isRun ? `<button class="btn small danger" data-act="stop">${icon("stop", 14)}Detener</button>` : `<button class="btn small" data-act="rerun">${icon("reload", 14)}Repetir</button><button class="btn small" data-act="export">${icon("file-down", 14)}Exportar</button>`}
         ${m.ctx?.file ? `<span class="or-ctx-note">${icon("file", 12)}<span data-no-i18n>${esc(basename(m.ctx.file))}</span></span>` : ""}
       </div>
     </div>
@@ -740,6 +740,7 @@ async function onClick(e) {
   if (act === "start") return start(root.querySelector(".or-goal-in").value);
   if (act === "stop") return stop();
   if (act === "rerun" && mission) { const m = mission; mission = null; return start(m.goal, m.mode); }
+  if (act === "export" && mission) return exportMission(mission);
   if (act === "mic") return dictateGoal();
   if (act === "add-step") { const on = enabled(); prefs.steps.push({ agentId: on[prefs.steps.length % on.length]?.id, prompt: "" }); savePrefs(); return render(); }
   if (act === "presets") return presetsMenu();
@@ -767,6 +768,46 @@ async function dictateGoal() {
   const ta = root.querySelector(".or-goal-in");
   ta.value = ta.value ? `${ta.value.trimEnd()} ${text}` : text;
   ta.focus();
+}
+
+/** Misión completa como Markdown (objetivo, plan, tareas y resultado). */
+export function missionMarkdown(m) {
+  const who = (job) => { const a = agentById(job.agentId); return a ? `${a.name} · ${modelOf(a)}` : ""; };
+  const section = (title, job) => job ? `## ${title}\n\n_${who(job)}${job.ms ? ` · ${fmtMs(job.ms)}` : ""}_\n\n${job.error ? `> ${job.error}` : (job.output || "").trim()}\n` : "";
+  const mode = t((MODES.find((x) => x.id === m.mode) || MODES[0]).label);
+  return [
+    `# ${t("Misión")}: ${m.goal.split("\n")[0].slice(0, 120)}`,
+    "",
+    `- **${t("Objetivo")}:** ${m.goal.replace(/\n/g, " ")}`,
+    `- **${t("Modo")}:** ${mode}`,
+    `- **${t("Fecha")}:** ${new Date(m.created).toLocaleString()}`,
+    m.ms ? `- **${t("Duración")}:** ${fmtMs(m.ms)}` : "",
+    "",
+    section(t("Plan"), m.plan),
+    ...(m.tasks || []).map((x) => section(x.title, x)),
+    section(t("Resultado combinado"), m.synth)
+  ].filter((l) => l !== undefined).join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+}
+
+async function exportMission(m) {
+  const act = await sheet({
+    title: "Exportar misión",
+    items: [
+      { label: "Copiar como Markdown", icon: "copy", value: "copy" },
+      ...(session.project ? [{ label: "Guardar en el proyecto", icon: "file-down", value: "save", hint: "docs/misiones/…md" }] : [])
+    ]
+  });
+  if (!act) return;
+  const md = missionMarkdown(m);
+  if (act === "copy") { await call("clipboard.set", { text: md }); return toast("Copiado"); }
+  const slug = m.goal.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "mision";
+  const d = new Date(m.created);
+  const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const path = joinPath(session.project, "docs", "misiones", `${stamp}-${slug}.md`);
+  await editor.createAndOpen(path, md);
+  document.dispatchEvent(new CustomEvent("aurelius:file-created", { detail: { path } }));
+  document.dispatchEvent(new CustomEvent("aurelius:show-editor"));
+  toast(t("Guardado en {0}", path.slice(session.project.length + 1)));
 }
 
 async function historyMenu() {

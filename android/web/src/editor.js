@@ -1,7 +1,7 @@
 // Editor: CodeMirror 6 con un EditorState por pestaña (cada una conserva su historial).
 import { EditorView, keymap, runScopeHandlers, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection,
-  dropCursor, highlightSpecialChars, rectangularSelection, crosshairCursor, scrollPastEnd } from "@codemirror/view";
-import { EditorState, Compartment, EditorSelection } from "@codemirror/state";
+  dropCursor, highlightSpecialChars, rectangularSelection, crosshairCursor, scrollPastEnd, gutter, GutterMarker, Decoration } from "@codemirror/view";
+import { EditorState, Compartment, EditorSelection, StateField, StateEffect, RangeSet } from "@codemirror/state";
 import { defaultKeymap, history, historyKeymap, undo, redo, indentMore, indentLess,
   toggleComment, selectLine, cursorCharLeft, cursorCharRight, cursorLineUp, cursorLineDown,
   selectCharLeft, selectCharRight, cursorLineBoundaryBackward, cursorLineBoundaryForward,
@@ -154,6 +154,197 @@ const snippetSource = (ctx) => {
 };
 const snippetData = EditorState.languageData.of(() => [{ autocomplete: snippetSource }]);
 
+/* ------------------------------------------------------------------ */
+/* Marcadores de línea (se guardan por archivo y siguen a las ediciones) */
+/* ------------------------------------------------------------------ */
+
+const BM_KEY = "aurelius.mobile.bookmarks.v1";
+let bmStore = (() => { try { return JSON.parse(localStorage.getItem(BM_KEY)) || {}; } catch { return {}; } })();
+const saveBmStore = debounce(() => { try { localStorage.setItem(BM_KEY, JSON.stringify(bmStore)); } catch {} }, 300);
+
+class BookmarkMarker extends GutterMarker {
+  toDOM() {
+    const el = document.createElement("span");
+    el.className = "cm-bm-dot";
+    return el;
+  }
+}
+const bmMarker = new BookmarkMarker();
+const bmLine = Decoration.line({ class: "cm-bm-line" });
+const setBookmarks = StateEffect.define(); // value: array de posiciones de inicio de línea
+const toggleBookmarkAt = StateEffect.define(); // value: posición de inicio de línea
+
+const bookmarkField = StateField.define({
+  create: () => RangeSet.empty,
+  update(set, tr) {
+    set = set.map(tr.changes);
+    for (const e of tr.effects) {
+      if (e.is(setBookmarks)) {
+        set = RangeSet.of([...new Set(e.value)].sort((a, b) => a - b).map((pos) => bmLine.range(pos)));
+      } else if (e.is(toggleBookmarkAt)) {
+        let has = false;
+        set.between(e.value, e.value, () => { has = true; });
+        set = has ? set.update({ filter: (from) => from !== e.value, filterFrom: e.value, filterTo: e.value })
+          : set.update({ add: [bmLine.range(e.value)] });
+      }
+    }
+    // Tras borrar líneas, dos marcas pueden caer en la misma: deja una sola por línea.
+    if (tr.docChanged && set.size) {
+      const seen = new Set(), keep = [];
+      for (const c = set.iter(); c.value; c.next()) {
+        const start = tr.state.doc.lineAt(c.from).from;
+        if (!seen.has(start)) { seen.add(start); keep.push(start); }
+      }
+      set = RangeSet.of(keep.map((p) => bmLine.range(p)));
+    }
+    return set;
+  },
+  provide: (f) => EditorView.decorations.from(f)
+});
+
+const bookmarkGutter = gutter({
+  class: "cm-bm-gutter",
+  markers: (v) => {
+    const pos = [];
+    for (const c = v.state.field(bookmarkField).iter(); c.value; c.next()) pos.push(bmMarker.range(c.from));
+    return RangeSet.of(pos);
+  },
+  initialSpacer: () => bmMarker
+});
+
+function bookmarkLinesOf(state) {
+  const out = [];
+  const set = state.field(bookmarkField, false);
+  if (!set) return out;
+  for (const c = set.iter(); c.value; c.next()) out.push(state.doc.lineAt(c.from).number);
+  return out;
+}
+
+function withStoredBookmarks(state, path) {
+  const lines = (bmStore[path] || []).filter((n) => n >= 1 && n <= state.doc.lines);
+  if (!lines.length) return state;
+  return state.update({ effects: setBookmarks.of(lines.map((n) => state.doc.line(n).from)) }).state;
+}
+
+function persistBookmarks(path, state) {
+  if (!path) return;
+  const lines = bookmarkLinesOf(state);
+  const prev = bmStore[path] || [];
+  if (lines.length === prev.length && lines.every((n, i) => n === prev[i])) return;
+  if (lines.length) bmStore[path] = lines; else delete bmStore[path];
+  saveBmStore();
+  emit("bookmarks", { path, lines });
+}
+
+/** Pone o quita un marcador en la línea del cursor (o en la línea dada). */
+export function toggleBookmark(line) {
+  if (!view || !activePath) return null;
+  const doc = view.state.doc;
+  const ln = line ? doc.line(Math.max(1, Math.min(line, doc.lines))) : doc.lineAt(view.state.selection.main.head);
+  const had = bookmarkLinesOf(view.state).includes(ln.number);
+  view.dispatch({ effects: toggleBookmarkAt.of(ln.from) });
+  return { line: ln.number, on: !had };
+}
+
+/** Salta al marcador siguiente (dir = 1) o anterior (dir = -1) del archivo activo. */
+export function nextBookmark(dir = 1) {
+  if (!view || !activePath) return null;
+  const lines = bookmarkLinesOf(view.state);
+  if (!lines.length) return null;
+  const cur = view.state.doc.lineAt(view.state.selection.main.head).number;
+  const target = dir > 0 ? (lines.find((n) => n > cur) ?? lines[0]) : ([...lines].reverse().find((n) => n < cur) ?? lines[lines.length - 1]);
+  goTo(target);
+  return target;
+}
+
+/** Borra los marcadores del archivo activo (o de todos). */
+export function clearBookmarks({ all = false } = {}) {
+  if (all) {
+    bmStore = {};
+    saveBmStore();
+    for (const d of docs.values()) d.state = d.state.update({ effects: setBookmarks.of([]) }).state;
+  }
+  if (view && activePath) view.dispatch({ effects: setBookmarks.of([]) });
+  if (!all && activePath) { delete bmStore[activePath]; saveBmStore(); }
+  emit("bookmarks", { path: activePath, lines: [] });
+}
+
+/** Todos los marcadores: [{path, line, text}] (el texto solo de las pestañas abiertas). */
+export function allBookmarks() {
+  stash();
+  const out = [];
+  const paths = new Set([...Object.keys(bmStore), ...docs.keys()]);
+  for (const path of paths) {
+    const d = docs.get(path);
+    const lines = d ? bookmarkLinesOf(path === activePath && view ? view.state : d.state) : bmStore[path] || [];
+    for (const line of lines) {
+      const text = d ? (path === activePath && view ? view.state : d.state).doc.line(line).text.trim() : "";
+      out.push({ path, line, text });
+    }
+  }
+  return out;
+}
+
+/** Ajusta los marcadores guardados al renombrar o borrar archivos. */
+function moveBookmarks(from, to) {
+  let changed = false;
+  for (const p of Object.keys(bmStore)) {
+    if (p === from || p.startsWith(from + "/")) {
+      if (to) bmStore[to + p.slice(from.length)] = bmStore[p];
+      delete bmStore[p];
+      changed = true;
+    }
+  }
+  if (changed) saveBmStore();
+}
+
+/* ------------------------------------------------------------------ */
+/* Operaciones sobre líneas (selección o documento completo)           */
+/* ------------------------------------------------------------------ */
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+export const LINE_OPS = {
+  sortAsc: (ls) => [...ls].sort(collator.compare),
+  sortDesc: (ls) => [...ls].sort((a, b) => collator.compare(b, a)),
+  sortLength: (ls) => [...ls].sort((a, b) => a.length - b.length || collator.compare(a, b)),
+  unique: (ls) => { const seen = new Set(); return ls.filter((l) => (seen.has(l) ? false : (seen.add(l), true))); },
+  reverse: (ls) => [...ls].reverse(),
+  shuffle: (ls) => { const a = [...ls]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; },
+  trimTrailing: (ls) => ls.map((l) => l.replace(/[ \t]+$/, "")),
+  removeEmpty: (ls) => ls.filter((l) => l.trim() !== ""),
+  join: (ls) => [ls.map((l, i) => (i ? l.trim() : l.replace(/\s+$/, ""))).filter((l, i) => i === 0 || l).join(" ")],
+  number: (ls) => { const w = String(ls.length).length; return ls.map((l, i) => `${String(i + 1).padStart(w, " ")}. ${l}`); }
+};
+
+/**
+ * Aplica una operación de LINE_OPS a las líneas seleccionadas (completas) o a todo el documento.
+ * Devuelve {before, after} (número de líneas) o null si no hay cambios.
+ */
+export function transformLines(op) {
+  const fn = LINE_OPS[op];
+  if (!view || !activePath || !fn) return null;
+  const st = view.state;
+  const sel = st.selection.main;
+  let from = 0, to = st.doc.length;
+  if (!sel.empty) {
+    from = st.doc.lineAt(sel.from).from;
+    const endLine = st.doc.lineAt(sel.to);
+    // Si la selección termina al principio de una línea, esa línea no cuenta.
+    to = sel.to === endLine.from && sel.to > sel.from ? st.doc.line(Math.max(1, endLine.number - 1)).to : endLine.to;
+  }
+  const text = st.sliceDoc(from, to);
+  const lines = text.split("\n");
+  const out = fn(lines).join("\n");
+  if (out === text) return { before: lines.length, after: lines.length, changed: false };
+  view.dispatch({
+    changes: { from, to, insert: out },
+    selection: sel.empty ? undefined : EditorSelection.range(from, from + out.length),
+    scrollIntoView: true,
+    userEvent: "input.replace"
+  });
+  return { before: lines.length, after: out.split("\n").length, changed: true };
+}
+
 function extensions(lang = []) {
   const v = compartmentValues();
   return [
@@ -181,6 +372,9 @@ function extensions(lang = []) {
       ...foldKeymap,
       ...completionKeymap,
       { key: "Tab", run: (v) => COMMANDS.tab(v), shift: indentLess },
+      { key: "Mod-F2", run: () => { toggleBookmark(); return true; } },
+      { key: "F2", run: () => { nextBookmark(1); return true; } },
+      { key: "Shift-F2", run: () => { nextBookmark(-1); return true; } },
       { key: "Mod-s", run: () => { emit("save-request", { path: activePath }); return true; }, preventDefault: true }
     ]),
     theme,
@@ -188,6 +382,8 @@ function extensions(lang = []) {
     mobileAttrs,
     comp.lang.of(lang),
     comp.wrap.of(v.wrap),
+    bookmarkField,
+    bookmarkGutter,
     comp.gutter.of(v.gutter),
     comp.indent.of(v.indent),
     comp.complete.of(v.complete),
@@ -257,6 +453,7 @@ function onUpdate(update) {
     if (dirty) autosave();
     emit("change", { path: activePath });
   }
+  if (update.startState.field(bookmarkField, false) !== update.state.field(bookmarkField, false)) persistBookmarks(activePath, update.state);
   if (update.selectionSet || update.docChanged) {
     rememberCursor();
     emit("cursor", cursorInfo());
@@ -418,7 +615,7 @@ export async function open(path, { line, col = 0, focus = false, select = 0 } = 
 
 function addDoc(path, text, { dirty = false } = {}) {
   const cursor = Math.min(session.cursors[path] ?? 0, text.length);
-  const state = EditorState.create({ doc: text, selection: EditorSelection.cursor(cursor), extensions: extensions() });
+  const state = withStoredBookmarks(EditorState.create({ doc: text, selection: EditorSelection.cursor(cursor), extensions: extensions() }), path);
   const doc = { path, state, saved: dirty ? EditorState.create({ doc: "" }).doc : state.doc, dirty, scroll: null, large: text.length > LARGE_FILE };
   if (doc.large) setTimeout(() => toast("Archivo grande: resaltado desactivado para mantener la fluidez", { ms: 2600 }), 300);
   docs.set(path, doc);
@@ -525,6 +722,7 @@ export function closeAll(except = null) {
 /** Tras renombrar/mover en el explorador, actualiza las pestañas afectadas. */
 export function renamed(from, to) {
   stash();
+  moveBookmarks(from, to);
   const moved = [];
   for (const [p, doc] of [...docs.entries()]) {
     if (p === from || p.startsWith(from + "/")) {
@@ -548,6 +746,7 @@ export function renamed(from, to) {
 
 /** Tras borrar en el explorador, cierra las pestañas afectadas (sin guardar). */
 export function removed(path) {
+  moveBookmarks(path, null);
   for (const p of openPaths()) if (p === path || p.startsWith(path + "/")) {
     const doc = docs.get(p);
     if (doc) doc.dirty = false;
@@ -563,7 +762,10 @@ export async function reloadFromDisk(path) {
   if (!res || res.text == null) return;
   if (path === activePath) {
     suppressDirty = true;
+    const keep = bookmarkLinesOf(view.state);
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: res.text } });
+    const d2 = view.state.doc;
+    view.dispatch({ effects: setBookmarks.of(keep.filter((n) => n <= d2.lines).map((n) => d2.line(n).from)) });
     suppressDirty = false;
     doc.state = view.state;
   } else {

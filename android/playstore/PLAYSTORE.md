@@ -24,7 +24,7 @@ Los recursos gráficos están en esta carpeta y se regeneran con
 ## 2. Descripción breve (máx. 80 caracteres)
 
 ```
-Editor de código con Git, equipo de IA, voz y 40 herramientas para Android
+Editor de código con Git, equipo de IA, voz y 50 herramientas para Android
 ```
 
 ## 3. Descripción completa (máx. 4000 caracteres)
@@ -39,12 +39,13 @@ Aurelius IDE convierte tu Android en un entorno de desarrollo de verdad. Escribe
 • Emmet para HTML y CSS: escribe ul>li*3 y pulsa Tab.
 • Formatear documento con Prettier (JS, TS, JSON, CSS, HTML, Markdown, YAML) y SQL.
 • Ir a símbolo, ir a línea, paleta de comandos y atajos con teclado físico.
+• Marcadores de línea, operaciones con líneas (ordenar, únicas, unir) y estadísticas del proyecto.
 • Autoguardado, historial local de versiones y comparación de cambios.
 
 ✦ GIT INTEGRADO
 • Clona repositorios de GitHub, GitLab, Gitea o tu propio servidor por HTTPS.
 • Ve los cambios, compara cada archivo con el último commit y haz commit, push y pull.
-• Ramas y mensajes de commit generados con IA.
+• Ramas y mensajes de commit con IA.
 
 ✦ ASISTENTE DE IA
 • Compatible con Claude (Anthropic), OpenAI, Google Gemini, OpenRouter, Ollama en tu red local y cualquier API compatible con OpenAI.
@@ -62,15 +63,14 @@ Aurelius IDE convierte tu Android en un entorno de desarrollo de verdad. Escribe
 • Comandos: «ir a la línea 40», «renombrar total a suma», «duplicar línea», «formatear», «abrir archivo app.js».
 • Dictado con símbolos: «console punto log abrir paréntesis…».
 • Describe el cambio («agrega validación de email») y la IA lo aplica tras mostrarte las diferencias.
-• Escucha continua y dictado en el chat y en el orquestador.
 
 ✦ VISTA PREVIA Y EJECUCIÓN
 • Vista previa en vivo de páginas HTML con su CSS, JavaScript e imágenes: se recarga al guardar.
 • Markdown renderizado y JavaScript con consola integrada.
 • Terminal con la shell de Android y colores ANSI.
 
-✦ 40 HERRAMIENTAS PARA DESARROLLADORES (SIN CONEXIÓN)
-Cliente HTTP, JSON, CSV, YAML, SQL, Base64, hash, JWT, regex, cron, QR, colores, gradientes, sombras, timestamps, UUID, contraseñas, calculadora de programador, cifrado AES, cURL → código, .gitignore, Dockerfile y docker-compose, chmod, códigos HTTP, datos de prueba, zonas horarias, semver, snippets y más.
+✦ 50 HERRAMIENTAS PARA DESARROLLADORES (SIN CONEXIÓN)
+Cliente HTTP, JSON, JSON → tipos (TypeScript, Rust, Go, Python), JSON → SQL, CSV, YAML, Base64, hash, JWT, regex, cron, QR, colores, contraste WCAG, SVG, minificar, .env, subredes IPv4, commit convencional, cifrado AES, cURL → código, Dockerfile, chmod, códigos HTTP, datos de prueba, semver, inspector Unicode y más.
 
 ✦ TUS PROYECTOS, BAJO TU CONTROL
 • Varios proyectos con explorador de archivos y menú contextual.
@@ -92,10 +92,11 @@ Aurelius IDE no recopila tus datos. Tus archivos se quedan en el almacenamiento 
 ## 4. Novedades de esta versión (máx. 500 caracteres)
 
 ```
-Versión 1.5
-• Orquestador: varias IA trabajando en paralelo sobre un objetivo, con plan automático, cadena, plantillas y aplicación de archivos.
-• Edita por voz: comandos, dictado con símbolos y cambios con IA.
-• 8 herramientas nuevas (40): cURL → código, .gitignore, Docker, chmod, códigos HTTP, datos de prueba, zonas horarias y semver.
+Versión 1.6
+• 10 herramientas nuevas (50): JSON → tipos (TypeScript, Rust, Go, Python), JSON → SQL, contraste WCAG, SVG, minificar, .env, subredes IPv4, commit convencional, clamp() e inspector Unicode.
+• Marcadores de línea y operaciones con líneas (ordenar, únicas, unir…).
+• Estadísticas del proyecto y búsqueda rápida de TODO/FIXME.
+• Exporta las misiones del orquestador a Markdown.
 ```
 
 ## 5. Recursos gráficos
@@ -117,7 +118,7 @@ Orden recomendado de las capturas de teléfono:
 5. `05-ai.jpg` — IA integrada: explica, corrige y crea
 6. `06-git.jpg` — Git en tu bolsillo
 7. `07-preview.jpg` — Vista previa en vivo
-8. `08-tools.jpg` — 40 herramientas para desarrolladores
+8. `08-tools.jpg` — 50 herramientas para desarrolladores
 
 ## 6. Clasificación de contenido (cuestionario IARC)
 
@@ -190,10 +191,10 @@ Requisitos técnicos ya cumplidos: `targetSdkVersion 35`, `minSdkVersion 24`, si
 
 **Short description:**
 ```
-Code editor with Git, an AI team, voice editing and 40 developer tools
+Code editor with Git, an AI team, voice editing and 50 developer tools
 ```
 
 **Full description (summary):**
 ```
-Aurelius IDE turns your Android device into a real development environment. A fast code editor with syntax highlighting for 100+ languages, an extra-keys bar, Emmet, Prettier formatting and a command palette; built-in Git (clone, commit, push, pull, branches); an AI assistant that works with Claude, OpenAI, Gemini, OpenRouter and Ollama, with diff review before applying changes; live HTML preview, Markdown and JavaScript console; an AI orchestrator that runs several agents (different providers, models and roles) in parallel and merges their work; voice editing with commands, dictation and AI changes; an Android shell terminal; and 40 offline developer tools (HTTP client, JSON, CSV, YAML, SQL, Base64, hashes, JWT, regex, cron, QR, colors, gradients and more). No ads, no account, your files stay on your device.
+Aurelius IDE turns your Android device into a real development environment. A fast code editor with syntax highlighting for 100+ languages, an extra-keys bar, Emmet, Prettier formatting and a command palette; built-in Git (clone, commit, push, pull, branches); an AI assistant that works with Claude, OpenAI, Gemini, OpenRouter and Ollama, with diff review before applying changes; live HTML preview, Markdown and JavaScript console; an AI orchestrator that runs several agents (different providers, models and roles) in parallel and merges their work; voice editing with commands, dictation and AI changes; an Android shell terminal; bookmarks, line operations and project stats; and 50 offline developer tools (HTTP client, JSON → types, JSON → SQL, CSV, YAML, Base64, hashes, JWT, regex, cron, QR, WCAG contrast, SVG, .env, IPv4 subnets and more). No ads, no account, your files stay on your device.
 ```

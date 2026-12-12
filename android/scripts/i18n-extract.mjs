@@ -27,6 +27,17 @@ const DENY = new Set(["a-{0}", "br-{0}", "c{0}", "sh{0}", "t-{0}", "mi-{0}", "nu
   "{0}-{1}-{2}T{3}:{4}", "1.x", "Cargo.toml", "Claude", "docker-compose.yml", "f{0}", "Gemini", "Ollama", "Pipfile", "Postgres", "Redis", "ls -l",
   "sv-verdict {0}", "SQL INSERT", "agentes agents multi orchestrator", "voice ai voz", "voice dictation dictar", "voice voz hablar dictar", "Docker"]);
 
+// 1.6: nombres de lenguajes, atajos, palabras clave de la paleta y código generado por herramientas.
+const DENY_16 = new Set(["C#", "C++", "Dart", "Gradle", "Less", "Lua", "Makefile", "Ruby", "SCSS", "Shell", "Svelte", "Swift", "TOML", "Vue", "YAML", "Java",
+  "Go", "Rust", "Zod", "React", "JavaScript (JSX)", "TypeScript (TSX)", "Mod-F2", "Shift-F2", "Ctrl+F2", "Shift+F2", "bookmark marcar", "bookmark next",
+  "bookmark previous", "bookmarks lista", "lines líneas sort", "stats estadísticas lenguajes líneas", "todo fixme hack pendientes", "sheet sheet-panel {0}",
+  "go:{0}", "{0}-{1}.md", "Any", "None", "Field", "Option", "String", "Vec", "Aa Bb", "docker -e", "environment:\n{0}", "xml:space", "Viewport", "Wildcard",
+  "Broadcast", "Loopback", "Multicast", "debugger / print", "TODO / FIXME", "Closes #12", "UTF-8", "IP hex", "Hola mundo\u200b — раypal.com “citas” 👋🏽",
+  "192.168.1.10/24 o 10.0.0.5 255.255.0.0", "CLAVE=valor"]);
+const DENY_16_RE = [/^z\./, /^`json:/, /^\{0\}(\.nullable|Item|List|Schema| \| None| pub | \{1\} \{2\}vw)/, /^export const \{0\}Schema/, /^from __future__/,
+  /^list\[/, /^type \{0\}/, /^serde_json/, /^skip_serializing/, /^,omitempty/, /^\\u\{0\}/, /^-e \{0\}/, /^html\|head/, /^ct-score/, /^sus k-/, /^f_\{0\}$/,
+  /^F\{0\}$/, /^= None$/, /^\\b\(TODO/, /^\\bdebugger/, /^console\\\./, /^U\+\{0\}$/, /^NUL SOH/];
+
 const keys = new Map(); // texto → archivos
 
 // Renumera {n} a {0},{1}… en orden de aparición.
@@ -57,6 +68,9 @@ function add(text, file, markup = false) {
   if (/^[a-z][\w.]*$/.test(t) && !/[áéíóúñ]/.test(t)) return; // identificadores sueltos
   if (/^[A-Z0-9_]+$/.test(t) && t.length < 4) return;
   if (DENY.has(t)) return;
+  if (DENY_16.has(t) || DENY_16_RE.some((re) => re.test(t))) return;
+  // Herramientas 1.6: nombres Unicode, tipos SQL y fragmentos de código generado (todo en mayúsculas).
+  if (file === "tools-more.js" && !/[a-záéíóúñ]/.test(t)) return;
   if (/autocapitalize=|\$\{/.test(t)) return; // restos de atributos y plantillas de código
   if (t === "IA") { keys.set(t, new Set([file])); return; } // sigla visible (pestaña y título)
   if (!keys.has(t)) keys.set(t, new Set());

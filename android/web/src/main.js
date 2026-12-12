@@ -21,6 +21,7 @@ import * as i18n from "./i18n.js";
 import * as backup from "./backup.js";
 import { purge as purgeTrash } from "./trash.js";
 import * as voice from "./voice.js";
+import * as insights from "./insights.js";
 import { icon, fileBadge } from "./icons.js";
 import { WELCOME_PROJECT, WELCOME_FILES, WELCOME_README_EN } from "./welcome.js";
 import { $, $$, esc, toast, sheet, confirm, popLayer, basename, dirname, joinPath, prompt, onLongPress, pullToRefresh } from "./ui.js";
@@ -306,6 +307,13 @@ async function runCurrent() {
   showView("preview");
 }
 
+const openAt = (path, line) => openFile(path, { line });
+function searchTodos() {
+  showView("search");
+  search.preset("todo");
+}
+const projectStats = () => insights.showProjectStats({ openAt, searchTodos });
+
 async function moreMenu() {
   const path = editor.active();
   const items = [
@@ -319,6 +327,8 @@ async function moreMenu() {
       { label: editor.isLocked() ? "Salir del modo lectura" : "Modo lectura", icon: editor.isLocked() ? "unlock" : "lock", value: "lock", hint: "Desplázate sin que aparezca el teclado" },
       { label: "Preguntar a la IA sobre esto", icon: "sparkles", value: "ask" },
       { label: "Editar por voz", icon: "mic", value: "voice", hint: "Comandos, dictado e IA" },
+      { label: "Marcadores", icon: "bookmark", value: "bookmarks", hint: "Marca líneas para volver a ellas" },
+      { label: "Operaciones con líneas", icon: "sort", value: "lines", hint: "Ordenar, únicas, unir, numerar…" },
       { label: "Guardar", icon: "save", value: "save", hint: settings.autosave ? "El autoguardado está activo" : "" },
       { label: "Cerrar las demás pestañas", icon: "x", value: "close-others" },
       "-"
@@ -327,6 +337,7 @@ async function moreMenu() {
     { label: "Herramientas", icon: "wrench", value: "tools" },
     { label: "Git", icon: "branch", value: "git", hint: "Commit, push, pull, ramas" },
     { label: "Orquestador de IA", icon: "workflow", value: "orch", hint: "Varias IA en paralelo" },
+    ...(session.project ? [{ label: "Estadísticas del proyecto", icon: "chart", value: "stats", hint: "Lenguajes, líneas y TODO" }] : []),
     { label: document.body.classList.contains("zen") ? "Salir de pantalla completa" : "Pantalla completa", icon: document.body.classList.contains("zen") ? "minimize" : "maximize", value: "zen" },
     { label: settings.wordWrap ? "Desactivar ajuste de línea" : "Activar ajuste de línea", icon: "wrap", value: "wrap" },
     { label: "Ajustes", icon: "settings", value: "settings" }
@@ -346,6 +357,9 @@ async function moreMenu() {
     case "ask": showView("ai", { focus: true }); break;
     case "voice": voice.openPanel(); break;
     case "orch": showView("orch"); break;
+    case "bookmarks": insights.bookmarkMenu(openAt); break;
+    case "lines": insights.linesMenu(); break;
+    case "stats": projectStats(); break;
     case "save": editor.save(); break;
     case "close-others": editor.closeAll(path); break;
     case "commands": palette.open(">"); break;
@@ -627,6 +641,13 @@ function registerCommands() {
     { label: "IA: elegir proveedor", icon: "bot", run: () => ai.providerMenu() },
     { label: "Orquestador de IA", icon: "workflow", keywords: "agentes agents multi orchestrator", run: () => showView("orch") },
     { label: "Orquestador: detener misión", icon: "stop", run: () => orch.stop(), when: () => orch.isRunning() },
+    { label: "Marcador: poner o quitar", icon: "bookmark", keywords: "bookmark marcar", run: insights.toggleBookmark, when: hasDoc, hint: "Ctrl+F2" },
+    { label: "Marcador siguiente", icon: "down", keywords: "bookmark next", run: () => insights.nextBookmark(1), when: hasDoc, hint: "F2" },
+    { label: "Marcador anterior", icon: "up", keywords: "bookmark previous", run: () => insights.nextBookmark(-1), when: hasDoc, hint: "Shift+F2" },
+    { label: "Marcadores: ver todos", icon: "bookmark", keywords: "bookmarks lista", run: () => insights.bookmarkMenu(openAt) },
+    ...insights.LINE_OP_ITEMS.map((x) => ({ label: x.label, icon: x.icon, keywords: "lines líneas sort", run: () => insights.lineOp(x.op), when: hasDoc })),
+    { label: "Buscar TODO y FIXME", icon: "todo", keywords: "todo fixme hack pendientes", run: searchTodos },
+    { label: "Estadísticas del proyecto", icon: "chart", keywords: "stats estadísticas lenguajes líneas", run: projectStats, when: () => Boolean(session.project) },
     { label: "Voz: comandos", icon: "mic", keywords: "voice voz hablar dictar", run: () => voice.openPanel({ mode: "command" }) },
     { label: "Voz: dictado", icon: "type", keywords: "voice dictation dictar", run: () => voice.openPanel({ mode: "dictate" }), when: hasDoc },
     { label: "Voz: editar con IA", icon: "sparkles", keywords: "voice ai voz", run: () => voice.openPanel({ mode: "ai" }), when: hasDoc },
@@ -737,7 +758,18 @@ async function boot() {
   document.addEventListener("aurelius:orch", (e) => { showView("orch"); if (e.detail?.goal) orchLoad().then((m) => setTimeout(() => m.prefill(e.detail.goal, { run: e.detail.run }), 50)); });
   document.addEventListener("aurelius:ai-import", (e) => { ai.importChat(e.detail.title, e.detail.text); showView("ai"); });
   $("#statusbar").addEventListener("click", (e) => { if (e.target.closest(".st-mic")) voice.openPanel(); });
+  document.addEventListener("aurelius:lines", () => insights.linesMenu());
+  document.addEventListener("aurelius:commit-message", async (e) => {
+    showView("git");
+    for (let i = 0; i < 40; i++) {
+      const ta = document.querySelector(".git-msg");
+      if (ta) { ta.value = e.detail || ""; ta.dispatchEvent(new Event("input", { bubbles: true })); toast("Mensaje listo para el commit"); return; }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  });
   voice.setActions({
+    todos: searchTodos,
+    stats: projectStats,
     format: formatCurrent,
     run: runCurrent,
     show: (v) => showView(v),

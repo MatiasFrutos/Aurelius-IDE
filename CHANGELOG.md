@@ -2,6 +2,16 @@
 
 Historial de cambios de Aurelius IDE (movido desde el README).
 
+## Android 1.6 — 50 herramientas, marcadores y estadísticas del proyecto
+
+- **10 herramientas nuevas** (50): JSON → tipos (TypeScript, Zod, Rust con serde, Go, Python), JSON → SQL (PostgreSQL, SQLite, MySQL), contraste WCAG, SVG (optimizar, data URI, componente React), minificar (CSS, HTML, JSON, SQL), `.env` (validar y convertir a JSON, Docker y compose), subredes IPv4 (CIDR), commit convencional (se pasa a la vista de Git), tipografía fluida con `clamp()` e inspector Unicode (caracteres invisibles).
+- **Marcadores de línea**: se guardan por archivo, siguen a las ediciones y se ven en el margen. `Ctrl+F2` para poner o quitar, `F2` / `Shift+F2` para saltar y lista de todo el proyecto.
+- **Operaciones con líneas** sobre la selección o el archivo: ordenar (A→Z, Z→A, por longitud), quitar duplicadas, vacías y espacios finales, invertir, unir, numerar y mezclar. Desde la paleta, el menú ⋮ y la tecla «Líneas» de la barra de selección.
+- **Estadísticas del proyecto**: archivos, líneas, tamaño, TODO/FIXME, reparto por lenguaje y archivos más largos.
+- **Búsqueda**: atajos para TODO/FIXME, `console.log`, `debugger`/`print` y claves escritas en el código, y búsquedas recientes.
+- **Orquestador**: exportar una misión a Markdown (copiar o guardar en `docs/misiones/`).
+- **Voz**: comandos nuevos para marcadores, operaciones con líneas, buscar los TODO y ver las estadísticas.
+
 ## Android 1.5 — orquestador de IA, edición por voz y 40 herramientas
 
 - **Orquestador de IA**: equipo de agentes (proveedor + modelo + rol + instrucciones) que trabajan en paralelo. Modos Auto (plan en JSON, reparto, ejecución concurrente y síntesis), Todos, Cadena y Manual, con plantillas. Streaming por agente, detener, reintentar, historial y aplicación de archivos con revisión de diferencias.

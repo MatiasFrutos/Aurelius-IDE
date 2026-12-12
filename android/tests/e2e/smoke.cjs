@@ -133,6 +133,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       f["Bienvenida/q.sql"] = "select a,b from t where x=1";
       f["Bienvenida/e.html"] = "";
       f["Bienvenida/voz.js"] = "let total = 1;\nconsole.log(total);\nconst b = total + 1;\n";
+      f["Bienvenida/lineas.txt"] = "pera\nmanzana\npera\n\nbanana  \nuva // TODO: revisar\n";
       localStorage.setItem("aurelius.mobile.mockfs", JSON.stringify(f));
     });
     await p.reload();
@@ -225,6 +226,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok((await p.textContent(".home")).includes("Favoritos") && await p.isVisible('.file-card.fav:has-text("style.css")'), "favoritos en el inicio");
     // Herramientas nuevas
     const tool2 = async (id) => { await p.click('[data-nav="home"]'); await p.click('[data-home="tools"]'); await p.click(`[data-tool="${id}"]`); };
+    await p.click('[data-nav="home"]'); await p.click('[data-home="tools"]'); await sleep(200);
+    const allTools = await p.$$eval("[data-tool]", (els) => els.map((e) => e.dataset.tool));
+    ok(allTools.length === 50, "50 herramientas en el catálogo", String(allTools.length));
+    for (const id of ["types", "sqlgen", "contrast", "svg", "minify", "env", "cidr", "commit", "clamp", "unicode"]) {
+      await tool2(id); await sleep(120);
+    }
+    ok((await p.$$(".tool-body")).length >= 1, "herramientas 1.6: se abren las 10");
     await tool2("calc"); await p.fill(".calc-in", "(0xff + 1) * 2"); await sleep(100);
     ok((await p.$$eval(".calc-out code", (e) => e.map((x) => x.textContent).join(" "))) === "512 0x200 0b1000000000 0o1000", "calculadora de programador");
     await tool2("jsonq"); await p.fill(".tool-text", '{"users":[{"name":"Ana"},{"name":"Luis"}]}'); await p.fill(".jq-path", "users[*].name"); await sleep(100);
@@ -282,6 +290,36 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(await p.evaluate(() => JSON.parse(localStorage.getItem("aurelius.mobile.mockfs"))["Bienvenida/src/orq.js"] === "export const orq = 42;\n"), "orquestador: aplicar el archivo propuesto");
     await p.click('[data-mode="chain"]'); await sleep(200);
     ok((await p.$$(".or-step")).length === 3, "orquestador: plantilla de cadena con 3 pasos");
+
+    // v1.6: exportar misión, marcadores, operaciones con líneas, TODO y estadísticas
+    await p.click('.or-mission [data-act="export"]'); await p.click('.sheet-item:has-text("Guardar en el proyecto")'); await sleep(700);
+    ok(await p.evaluate(() => Object.entries(JSON.parse(localStorage.getItem("aurelius.mobile.mockfs"))).some(([k, v]) => k.startsWith("Bienvenida/docs/misiones/") && v.startsWith("# Misión") && v.includes("## Resultado combinado") && v.includes("export const orq = 42;"))), "orquestador: exportar la misión a Markdown");
+    const cmd = async (label) => { await p.click('[data-act="palette"]'); await p.keyboard.type(">" + label); await sleep(250); await p.keyboard.press("Enter"); await sleep(350); };
+    await openFile("lineas.txt");
+    await cmd("Quitar líneas duplicadas");
+    await cmd("Quitar líneas vacías");
+    await cmd("Quitar espacios al final");
+    await cmd("Ordenar líneas (A → Z)");
+    ok((await text()) === "banana\nmanzana\npera\nuva // TODO: revisar", "líneas: únicas, sin vacías, sin espacios y ordenadas", JSON.stringify(await text()));
+    await p.click(".cm-line >> nth=1");
+    await cmd("Marcador: poner o quitar");
+    await p.click(".cm-line >> nth=3");
+    await cmd("Marcador: poner o quitar");
+    ok((await p.$$(".cm-bm-line")).length === 2 && (await p.$$(".cm-bm-dot")).length >= 2, "marcadores: dos líneas marcadas", JSON.stringify(await p.evaluate(() => [document.querySelectorAll(".cm-bm-line").length, document.querySelectorAll(".cm-bm-dot").length, localStorage.getItem("aurelius.mobile.bookmarks.v1"), [...document.querySelectorAll(".toast")].map((x) => x.innerText)])));
+    await cmd("Marcador siguiente");
+    const curLine = await p.evaluate(() => document.querySelector(".cm-activeLine")?.innerText);
+    ok(curLine === "manzana", "marcadores: ir al siguiente (vuelve al primero)", curLine);
+    ok(JSON.stringify(await p.evaluate(() => JSON.parse(localStorage.getItem("aurelius.mobile.bookmarks.v1") || "{}")["Bienvenida/lineas.txt"])) === "[2,4]", "marcadores: se guardan", await p.evaluate(() => localStorage.getItem("aurelius.mobile.bookmarks.v1")));
+    await p.click('[data-nav="search"]'); await p.fill(".search-input", ""); await sleep(200);
+    await p.click('[data-preset="todo"]'); await sleep(900);
+    ok((await p.$$eval(".hit mark", (els) => els.map((e) => e.textContent))).includes("TODO"), "búsqueda: atajo TODO / FIXME");
+    await cmd("Estadísticas del proyecto");
+    await p.waitForSelector(".stx-kpis", { timeout: 10000 }).catch(() => {});
+    const kp = await p.$$eval(".stx-kpis b", (els) => els.map((e) => e.textContent));
+    ok(kp.length === 4 && Number(kp[0].replace(/\D/g, "")) >= 5 && Number(kp[3]) >= 1, "estadísticas del proyecto", kp.join(" / "));
+    ok((await p.$$(".stx-lang")).length >= 2, "estadísticas: lenguajes");
+    await p.evaluate(() => window.AureliusApp?.back());
+    await sleep(300);
 
     // Búsqueda en el proyecto
     await p.click('[data-nav="search"]'); await p.fill(".search-input", "clicks"); await sleep(800);
