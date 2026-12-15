@@ -45,6 +45,7 @@ function save(key, value) {
 /* ====================================================================== */
 
 export const ACCENTS = {
+  clay: [217, 119, 87],
   azure: [77, 141, 255],
   cyan: [56, 189, 248],
   violet: [139, 124, 255],
@@ -58,7 +59,7 @@ const SURFACES = ["obsidian", "midnight", "graphite"];
 const APPEARANCE_KEY = "aurelius.appearance.v2";
 const appearance = {
   accent: "auto",
-  customAccent: "#4d8dff",
+  customAccent: "#d97757",
   surface: "obsidian",
   motion: true,
   minimap: true,
@@ -99,12 +100,12 @@ export function applyAppearance() {
     root.dataset.accent = "auto";
     root.style.removeProperty("--au-accent-rgb");
     const computed = getComputedStyle(root).getPropertyValue("--au-accent-rgb").split(",").map((v) => Number(v.trim()));
-    rgb = computed.length === 3 && computed.every(Number.isFinite) ? computed : ACCENTS.azure;
+    rgb = computed.length === 3 && computed.every(Number.isFinite) ? computed : ACCENTS.clay;
   }
 
   root.style.setProperty(
     "--au-primary-contrast",
-    root.dataset.theme === "light" || luminance(rgb) < 0.28 ? "#ffffff" : "#04121c"
+    root.dataset.theme === "light" || luminance(rgb) < 0.36 ? "#ffffff" : "#1a1410"
   );
   root.dataset.surface = SURFACES.includes(appearance.surface) ? appearance.surface : "obsidian";
   root.dataset.motion = appearance.motion ? "on" : "off";

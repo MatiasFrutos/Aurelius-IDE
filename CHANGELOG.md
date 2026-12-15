@@ -2,6 +2,15 @@
 
 Historial de cambios de Aurelius IDE (movido desde el README).
 
+## Escritorio 1.1 — interfaz nueva «Arcilla» e instalador para Omarchy
+
+- **Interfaz rediseñada**: neutros cálidos, acento terracota, tipografía Inter para la interfaz y Source Serif para títulos. El editor, el panel inferior y el asistente son tarjetas redondeadas que flotan sobre el fondo; pestañas, menús y barra de actividad con selección suave en lugar de bordes y brillos.
+- **Asistente de IA** con saludo, tarjetas de habilidades y un compositor amplio con botón de envío redondeado.
+- Paleta de comandos, apertura rápida, menús, modales y avisos con el mismo lenguaje visual. Tema claro y oscuro.
+- Nueva paleta por defecto «Arcilla» (la anterior sigue como «Obsidiana») y acento terracota por defecto.
+- El estilo se puede cambiar entre Arcilla, futurista y clásico desde Ajustes o la paleta («estilo»).
+- **`instalar-omarchy.sh`**: instala dependencias, compila, crea el paquete de pacman y lo instala en un paso.
+
 ## Android 1.6 — 50 herramientas, marcadores y estadísticas del proyecto
 
 - **10 herramientas nuevas** (50): JSON → tipos (TypeScript, Zod, Rust con serde, Go, Python), JSON → SQL (PostgreSQL, SQLite, MySQL), contraste WCAG, SVG (optimizar, data URI, componente React), minificar (CSS, HTML, JSON, SQL), `.env` (validar y convertir a JSON, Docker y compose), subredes IPv4 (CIDR), commit convencional (se pasa a la vista de Git), tipografía fluida con `clamp()` e inspector Unicode (caracteres invisibles).

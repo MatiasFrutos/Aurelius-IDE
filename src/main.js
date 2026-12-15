@@ -40,12 +40,16 @@ import "./components/voice/voice.css";
 import "./styles/future.css";
 import "./styles/density.css";
 import "./styles/responsive.css";
+import "@fontsource-variable/inter";
+import "@fontsource-variable/source-serif-4";
+import "./styles/clay.css";
 
-// Estilo visual (futurista por defecto): se aplica antes de pintar para evitar parpadeo.
+// Estilo visual ("Arcilla" por defecto): se aplica antes de pintar para evitar parpadeo.
 try {
-  document.documentElement.dataset.style = localStorage.getItem("aurelius.style.v1") === "classic" ? "classic" : "future";
+  const saved = localStorage.getItem("aurelius.style.v2");
+  document.documentElement.dataset.style = saved === "future" || saved === "classic" ? saved : "clay";
 } catch {
-  document.documentElement.dataset.style = "future";
+  document.documentElement.dataset.style = "clay";
 }
 
 import { initAureliusApp } from "./app/app.js";
