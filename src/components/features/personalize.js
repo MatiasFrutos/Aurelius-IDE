@@ -9,7 +9,8 @@ const KEY = "aurelius.personalize.v1";
 const root = document.documentElement;
 
 export const PALETTES = {
-  default: { label: "Obsidian", colors: ["#0b0c10", "#111319", "#4d8dff", "#c4a7ff", "#a6e3a1"] },
+  default: { label: "Arcilla", colors: ["#1f1e1d", "#262624", "#d97757", "#d3a4e0", "#a9c98f"] },
+  obsidian: { label: "Obsidian", colors: ["#0b0c10", "#111319", "#4d8dff", "#c4a7ff", "#a6e3a1"] },
   nord: { label: "Nord", colors: ["#2e3440", "#353c4a", "#88c0d0", "#81a1c1", "#a3be8c"] },
   dracula: { label: "Dracula", colors: ["#21222c", "#282a36", "#bd93f9", "#ff79c6", "#f1fa8c"] },
   tokyo: { label: "Tokyo Night", colors: ["#16161e", "#1c1d2b", "#7aa2f7", "#bb9af7", "#9ece6a"] },

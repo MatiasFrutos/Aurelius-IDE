@@ -1,6 +1,6 @@
 # Política de privacidad — Aurelius IDE para Android
 
-*Última actualización: 29 de noviembre de 2026*
+*Última actualización: 11 de diciembre de 2026*
 
 Aurelius IDE («la app») es un editor de código para Android. Esta política explica qué datos maneja y cómo.
 
@@ -20,6 +20,8 @@ Estos datos no se envían al desarrollador. Puedes borrarlos desde la app (elimi
 ## Datos que se envían a terceros (solo por acción del usuario)
 
 - **Asistente de IA (opcional):** cuando usas el asistente, el texto de tu pregunta y, si lo activas, el archivo o la selección actual se envían al proveedor de IA que hayas configurado (por ejemplo Anthropic, OpenAI, Google, OpenRouter o un servidor propio como Ollama), usando tu propia clave de API. El tratamiento de esos datos se rige por la política de privacidad de ese proveedor.
+- **Orquestador de IA (opcional):** funciona igual que el asistente, pero puede enviar el objetivo y el contexto a varios proveedores a la vez: a cada uno solo le llega lo de los agentes que tú configuras con él.
+- **Voz (opcional):** al tocar el micrófono, Android abre su servicio de reconocimiento de voz (por ejemplo, el de Google), que transcribe lo que dices según su propia política de privacidad. La app no graba audio ni pide el permiso de micrófono: solo recibe el texto, que se usa en el dispositivo o, si das una instrucción para la IA, se envía a tu proveedor de IA.
 - **Git (opcional):** al clonar, hacer pull o push, la app se conecta al servidor Git que indiques (GitHub, GitLab u otro) y envía o recibe los archivos del repositorio, autenticándose con el token que hayas configurado.
 - **Cliente HTTP y vista previa:** las peticiones que lances desde el cliente HTTP y los recursos externos que cargue una página en la vista previa se conectan a las direcciones que tú escribas.
 
@@ -33,7 +35,7 @@ Puedes reportar cualquier respuesta del asistente con el botón «Reportar». La
 
 - **Internet** y **estado de la red**: para el asistente de IA, Git, el cliente HTTP y la vista previa.
 
-La app no accede a tu ubicación, contactos, cámara, micrófono ni al almacenamiento compartido. Los archivos que importas o exportas se eligen con el selector del sistema.
+La app no accede a tu ubicación, contactos, cámara, micrófono ni al almacenamiento compartido (la voz pasa por el reconocedor del sistema, no por el micrófono de la app). Los archivos que importas o exportas se eligen con el selector del sistema.
 
 ## Menores
 

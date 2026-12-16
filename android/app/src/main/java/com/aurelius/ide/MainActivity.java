@@ -55,10 +55,10 @@ public class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled(debuggable);
 
         root = new FrameLayout(this);
-        root.setBackgroundColor(Color.parseColor("#0B0C10"));
+        root.setBackgroundColor(Color.parseColor("#1F1E1D"));
 
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#0B0C10"));
+        web.setBackgroundColor(Color.parseColor("#1F1E1D"));
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
@@ -158,7 +158,7 @@ public class MainActivity extends Activity {
                 try {
                     color = Color.parseColor(bg);
                 } catch (Exception e) {
-                    color = Color.parseColor("#0B0C10");
+                    color = Color.parseColor("#1F1E1D");
                 }
                 root.setBackgroundColor(color);
                 web.setBackgroundColor(color);

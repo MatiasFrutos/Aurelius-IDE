@@ -10,6 +10,7 @@ import { t } from "./i18n.js";
 const KEYS = [
   { label: "⇥", cmd: "tab", title: "Tab" },
   { icon: "zap", special: "snippets", title: "Snippets" },
+  { icon: "mic", special: "voice", title: "Voz" },
   { icon: "left", cmd: "left", repeat: true },
   { icon: "down", cmd: "down", repeat: true },
   { icon: "up", cmd: "up", repeat: true },
@@ -41,6 +42,7 @@ const SEL = [
   { icon: "select", cmd: "selectNext", label: "Siguiente" },
   { icon: "braces", special: "wrap", label: "Envolver" },
   { icon: "type", special: "case", label: "Aa" },
+  { icon: "sort", special: "lines", label: "Líneas" },
   { label: "//", cmd: "toggleComment", text2: "Comentar" },
   { icon: "indent", cmd: "indentMore", label: "Sangrar" },
   { icon: "trash", special: "del", label: "Borrar" },
@@ -65,6 +67,7 @@ function selHtml(k, i) {
 async function special(k) {
   const sel = editor.selection();
   switch (k.special) {
+    case "voice": document.dispatchEvent(new CustomEvent("aurelius:voice")); return;
     case "hide": editor.blur(); return;
     case "copy": await call("clipboard.set", { text: sel }); toast(t("Copiado"), { ms: 900 }); return;
     case "cut": await call("clipboard.set", { text: sel }); editor.deleteSelection(); return;
@@ -81,6 +84,7 @@ async function special(k) {
       return;
     }
     case "ai": document.dispatchEvent(new CustomEvent("aurelius:ai-selection")); return;
+    case "lines": document.dispatchEvent(new CustomEvent("aurelius:lines")); return;
     case "snippets": {
       const list = snippetsFor(editor.active());
       const choice = await sheet({

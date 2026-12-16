@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="au_bg">#0B0C10</color>
-    <color name="au_icon_bg">#11141F</color>
+    <color name="au_bg">#1F1E1D</color>
+    <color name="au_icon_bg">#D97757</color>
 </resources>

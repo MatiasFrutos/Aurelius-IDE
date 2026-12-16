@@ -132,9 +132,9 @@ export function renderTopbar() {
       <div class="au-topbar__brand" data-tauri-drag-region>
         <span class="au-topbar__logo" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M6.2 18.4 12 5.4l5.8 13" stroke="url(#au-logo-grad)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-            <rect x="9.3" y="12.6" width="5.4" height="1.7" rx=".85" fill="currentColor" stroke="none"/>
-            <defs><linearGradient id="au-logo-grad" x1="6" y1="18" x2="18" y2="5" gradientUnits="userSpaceOnUse"><stop stop-color="#38bdf8"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs>
+            <path d="M6.9 18.1 12 6.8l5.1 11.3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="9.6" y="13.4" width="4.8" height="1.5" rx=".75" fill="currentColor"/>
+            <path d="M18.1 4.1c.2 1.1.5 1.4 1.6 1.6-1.1.2-1.4.5-1.6 1.6-.2-1.1-.5-1.4-1.6-1.6 1.1-.2 1.4-.5 1.6-1.6Z" fill="currentColor"/>
           </svg>
         </span>
 

@@ -8,7 +8,8 @@ import {
   markActiveTabSaved,
   removeTabsByPath,
   setActivityPanel,
-  detectLanguage
+  detectLanguage,
+  flushPendingEditorChange
 } from "./state.js";
 
 import { t } from "./i18n.js";
@@ -193,6 +194,7 @@ function getOpenedTab(path) {
 }
 
 function getDirtyOpenTabs() {
+  flushPendingEditorChange();
   return appState.openTabs.filter((tab) => tab.isDirty);
 }
 
@@ -335,6 +337,8 @@ function renderFull({ renderApp }) {
 }
 
 export async function confirmDiscardTab(tab) {
+  flushPendingEditorChange();
+
   if (!tab?.isDirty) {
     return true;
   }
@@ -719,6 +723,7 @@ export async function handleOpenGitFile(filePath, status = "", { renderApp }) {
 }
 
 export async function handleSaveFile({ renderApp }) {
+  flushPendingEditorChange();
   try {
     if (!appState.activeFilePath) {
       toastInfo(

@@ -116,6 +116,17 @@ Puedes incluir como contexto el archivo, la selección, las pestañas o el árbo
 
 ## ▣ Instalación
 
+### Omarchy en un solo paso
+
+1. En **GitHub Desktop**, cloná el repositorio (o traé los cambios con *Fetch / Pull*) y cambiá a la rama del PR.
+2. Abrí una terminal en esa carpeta (*Repository → Open in Terminal*) y ejecutá:
+
+```bash
+./instalar-omarchy.sh
+```
+
+El script instala lo necesario con `pacman` (Node, Rust con `rustup`, WebKitGTK…), compila en modo release, crea `release/aurelius-ide-<versión>-1-x86_64.pkg.tar.zst` y lo instala. Después aparece en el lanzador de Omarchy (`Super + Espacio`) como **Aurelius IDE**. Para actualizar: `./instalar-omarchy.sh --sin-deps`. Otras opciones: `--solo-paquete`, `--desinstalar`, `--help`.
+
 ### Requisitos (Arch / Omarchy)
 
 ```bash

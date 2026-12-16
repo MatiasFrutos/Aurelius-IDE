@@ -5,7 +5,7 @@ const SESSION_KEY = "aurelius.mobile.session.v1";
 
 export const DEFAULT_SETTINGS = {
   theme: "dark", // dark | amoled | dim | light
-  accent: "#38bdf8",
+  accent: "#d97757",
   fontSize: 14,
   lineHeight: 1.55,
   wordWrap: true,
@@ -35,6 +35,14 @@ function save(key, value) {
 }
 
 export const settings = load(SETTINGS_KEY, DEFAULT_SETTINGS);
+
+// 1.7 (estilo Arcilla): quien tenía el acento azul por defecto pasa una vez al terracota.
+try {
+  if (!localStorage.getItem("aurelius.mobile.style")) {
+    localStorage.setItem("aurelius.mobile.style", "arcilla");
+    if (settings.accent === "#38bdf8") { settings.accent = DEFAULT_SETTINGS.accent; save(SETTINGS_KEY, settings); }
+  }
+} catch { /* almacenamiento bloqueado */ }
 const subs = new Set();
 
 export function setSetting(key, value) {

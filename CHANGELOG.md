@@ -2,6 +2,51 @@
 
 Historial de cambios de Aurelius IDE (movido desde el README).
 
+## Escritorio 1.2 — más rápido (Rust) y logo nuevo
+
+- **Árbol de archivos**: `node_modules`, `target`, `.git` y otras carpetas pesadas ya no se recorren al abrir el proyecto; Rust las lee al expandirlas, un nivel por vez.
+- **Búsqueda en el proyecto** en paralelo con el motor de ripgrep (`ignore`): usa todos los núcleos y respeta `.gitignore`.
+- **Estadísticas del proyecto en Rust** (`project_stats`): archivos, líneas, lenguajes, más largos y TODO/FIXME de todo el proyecto, en lugar de leer hasta 250 archivos desde JavaScript.
+- Lectura, escritura y borrado de archivos, monitor y `cargo check` corren en hilos aparte: la interfaz no se congela.
+- Binario release con LTO y `codegen-units = 1`.
+- **Arranque**: el JavaScript inicial bajó de 2,2 MB a 1,3 MB; los lenguajes del editor y la terminal se cargan cuando se usan por primera vez.
+- **Escritura fluida**: los cambios se agrupan por cuadro y las pestañas solo se redibujan cuando cambia el estado guardado/sin guardar.
+- **Logo nuevo** (terracota con «A» y destello) en los íconos de la app y la barra superior.
+
+## Android 1.7 — estilo Arcilla y logo nuevo
+
+- **Interfaz rediseñada con el estilo «Arcilla»** del escritorio: neutros cálidos, acento terracota, Inter para la interfaz y Source Serif para los títulos. Selección suave en lugar de barras de color y brillos.
+- **Logo e icono nuevos**: la «A» crema con chispa sobre fondo terracota, en el lanzador, el arranque, el inicio y Ajustes.
+- **Asistente de IA** más limpio: saludo ✻, mensajes propios en burbuja neutra, respuestas sin burbuja y compositor amplio con botón de envío terracota.
+- **Más fluida**: fuera desenfoques, degradados, sombras grandes y animaciones continuas; los temas Oscuro, Grafito, AMOLED y Claro usan la nueva paleta (también en la barra de estado).
+
+## Escritorio 1.1 — interfaz nueva «Arcilla» e instalador para Omarchy
+
+- **Interfaz rediseñada**: neutros cálidos, acento terracota, tipografía Inter para la interfaz y Source Serif para títulos. El editor, el panel inferior y el asistente son tarjetas redondeadas que flotan sobre el fondo; pestañas, menús y barra de actividad con selección suave en lugar de bordes y brillos.
+- **Asistente de IA** con saludo, tarjetas de habilidades y un compositor amplio con botón de envío redondeado.
+- Paleta de comandos, apertura rápida, menús, modales y avisos con el mismo lenguaje visual. Tema claro y oscuro.
+- Nueva paleta por defecto «Arcilla» (la anterior sigue como «Obsidiana») y acento terracota por defecto.
+- El estilo se puede cambiar entre Arcilla, futurista y clásico desde Ajustes o la paleta («estilo»).
+- **`instalar-omarchy.sh`**: instala dependencias, compila, crea el paquete de pacman y lo instala en un paso.
+
+## Android 1.6 — 50 herramientas, marcadores y estadísticas del proyecto
+
+- **10 herramientas nuevas** (50): JSON → tipos (TypeScript, Zod, Rust con serde, Go, Python), JSON → SQL (PostgreSQL, SQLite, MySQL), contraste WCAG, SVG (optimizar, data URI, componente React), minificar (CSS, HTML, JSON, SQL), `.env` (validar y convertir a JSON, Docker y compose), subredes IPv4 (CIDR), commit convencional (se pasa a la vista de Git), tipografía fluida con `clamp()` e inspector Unicode (caracteres invisibles).
+- **Marcadores de línea**: se guardan por archivo, siguen a las ediciones y se ven en el margen. `Ctrl+F2` para poner o quitar, `F2` / `Shift+F2` para saltar y lista de todo el proyecto.
+- **Operaciones con líneas** sobre la selección o el archivo: ordenar (A→Z, Z→A, por longitud), quitar duplicadas, vacías y espacios finales, invertir, unir, numerar y mezclar. Desde la paleta, el menú ⋮ y la tecla «Líneas» de la barra de selección.
+- **Estadísticas del proyecto**: archivos, líneas, tamaño, TODO/FIXME, reparto por lenguaje y archivos más largos.
+- **Búsqueda**: atajos para TODO/FIXME, `console.log`, `debugger`/`print` y claves escritas en el código, y búsquedas recientes.
+- **Orquestador**: exportar una misión a Markdown (copiar o guardar en `docs/misiones/`).
+- **Voz**: comandos nuevos para marcadores, operaciones con líneas, buscar los TODO y ver las estadísticas.
+
+## Android 1.5 — orquestador de IA, edición por voz y 40 herramientas
+
+- **Orquestador de IA**: equipo de agentes (proveedor + modelo + rol + instrucciones) que trabajan en paralelo. Modos Auto (plan en JSON, reparto, ejecución concurrente y síntesis), Todos, Cadena y Manual, con plantillas. Streaming por agente, detener, reintentar, historial y aplicación de archivos con revisión de diferencias.
+- **Edición por voz**: comandos del editor, dictado con símbolos hablados y cambios con IA revisados en el visor de diferencias; escucha continua. Usa el reconocedor del sistema (`RecognizerIntent`), sin permiso de micrófono.
+- **8 herramientas nuevas** (40): cURL → código, `.gitignore`, Docker, chmod, códigos HTTP, datos de prueba, zonas horarias y semver.
+- `ai.streamText()`: streaming reutilizable con cualquier proveedor (lo usan el chat, la voz y el orquestador).
+- Barra inferior: la burbuja del elemento activo sigue al ícono con cualquier tamaño de letra.
+
 ## Android 1.4 — más herramientas, snippets e interacciones
 
 - **8 herramientas nuevas** (32 en total): calculadora de programador (hex/bin/bits, sin `eval`, con historial), consultas JSON con comodines, Markdown → HTML, cifrado AES-GCM (PBKDF2-SHA256, 210 000 iteraciones), imagen → Base64, escalas de color 50–950, sombras CSS y gestor de snippets. Se cargan bajo demanda.

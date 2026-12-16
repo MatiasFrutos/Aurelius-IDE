@@ -24,7 +24,7 @@ Los recursos gráficos están en esta carpeta y se regeneran con
 ## 2. Descripción breve (máx. 80 caracteres)
 
 ```
-Editor de código para Android con Git, IA, vista previa y 32 herramientas
+Editor de código con Git, equipo de IA, voz y 50 herramientas para Android
 ```
 
 ## 3. Descripción completa (máx. 4000 caracteres)
@@ -33,35 +33,44 @@ Editor de código para Android con Git, IA, vista previa y 32 herramientas
 Aurelius IDE convierte tu Android en un entorno de desarrollo de verdad. Escribe, ejecuta, versiona y mejora tu código desde el móvil o la tablet, con la comodidad de un editor de escritorio y una interfaz pensada para el dedo.
 
 ✦ EDITOR POTENTE
-• Resaltado de sintaxis para más de 100 lenguajes: JavaScript, TypeScript, HTML, CSS, Python, Rust, Go, Java, Kotlin, PHP, SQL, Markdown, JSON, YAML y muchos más.
+• Resaltado para más de 100 lenguajes: JavaScript, TypeScript, HTML, CSS, Python, Rust, Go, Kotlin, SQL y más.
 • Autocompletado, cierre automático de paréntesis, multicursor y búsqueda con reemplazo.
 • Barra de teclas extra sobre el teclado: Tab, flechas con repetición, llaves, paréntesis y símbolos a un toque.
 • Emmet para HTML y CSS: escribe ul>li*3 y pulsa Tab.
 • Formatear documento con Prettier (JS, TS, JSON, CSS, HTML, Markdown, YAML) y SQL.
 • Ir a símbolo, ir a línea, paleta de comandos y atajos con teclado físico.
-• Pellizca para cambiar el tamaño de letra. Modo lectura para desplazarte sin que salte el teclado.
+• Marcadores de línea, operaciones con líneas (ordenar, únicas, unir) y estadísticas del proyecto.
 • Autoguardado, historial local de versiones y comparación de cambios.
 
 ✦ GIT INTEGRADO
 • Clona repositorios de GitHub, GitLab, Gitea o tu propio servidor por HTTPS.
 • Ve los cambios, compara cada archivo con el último commit y haz commit, push y pull.
-• Ramas: crea y cambia de rama en segundos.
-• Mensajes de commit generados con IA.
+• Ramas y mensajes de commit con IA.
 
 ✦ ASISTENTE DE IA
 • Compatible con Claude (Anthropic), OpenAI, Google Gemini, OpenRouter, Ollama en tu red local y cualquier API compatible con OpenAI.
-• Explica, revisa, corrige, refactoriza, documenta o escribe tests con un toque.
-• El archivo o la selección actual viajan como contexto.
+• Explica, revisa, corrige, refactoriza o escribe tests con el archivo como contexto.
 • Revisa los cambios propuestos en una vista de diferencias antes de aplicarlos.
 • Tus claves de API se guardan solo en tu dispositivo.
+
+✦ ORQUESTADOR: UN EQUIPO DE IA
+• Conecta varios agentes a la vez (Claude, GPT, Gemini, Ollama…), cada uno con su modelo y su rol: arquitecto, programador, revisor, tester, documentador.
+• Escribe un objetivo y el orquestador lo planifica, reparte las tareas, las ejecuta en paralelo y combina los resultados.
+• Modos: automático, todos a la vez, en cadena (cada paso recibe el anterior) o manual, con plantillas.
+• Los archivos que proponen los agentes se aplican al proyecto con revisión de cambios.
+
+✦ EDITA POR VOZ
+• Comandos: «ir a la línea 40», «renombrar total a suma», «duplicar línea», «formatear», «abrir archivo app.js».
+• Dictado con símbolos: «console punto log abrir paréntesis…».
+• Describe el cambio («agrega validación de email») y la IA lo aplica tras mostrarte las diferencias.
 
 ✦ VISTA PREVIA Y EJECUCIÓN
 • Vista previa en vivo de páginas HTML con su CSS, JavaScript e imágenes: se recarga al guardar.
 • Markdown renderizado y JavaScript con consola integrada.
 • Terminal con la shell de Android y colores ANSI.
 
-✦ 32 HERRAMIENTAS PARA DESARROLLADORES (SIN CONEXIÓN)
-Cliente HTTP para probar APIs, JSON (formatear, minificar, a TypeScript), CSV y tablas Markdown, YAML ⇄ JSON, formateador SQL, Base64, URL, hash (SHA-256, SHA-512, MD5), decodificador JWT, probador de expresiones regulares, explicador de cron, generador de QR, colores con contraste, gradientes CSS, unidades CSS, fechas y timestamps, UUID, contraseñas seguras, lorem ipsum, conversor de mayúsculas, bases numéricas, comparador de textos, calculadora de programador, consultas JSON, Markdown → HTML, cifrado AES-GCM, imagen → Base64, escalas de color, sombras CSS y gestor de snippets.
+✦ 50 HERRAMIENTAS PARA DESARROLLADORES (SIN CONEXIÓN)
+Cliente HTTP, JSON, JSON → tipos (TypeScript, Rust, Go, Python), JSON → SQL, CSV, YAML, Base64, hash, JWT, regex, cron, QR, colores, contraste WCAG, SVG, minificar, .env, subredes IPv4, commit convencional, cifrado AES, cURL → código, Dockerfile, chmod, códigos HTTP, datos de prueba, semver, inspector Unicode y más.
 
 ✦ TUS PROYECTOS, BAJO TU CONTROL
 • Varios proyectos con explorador de archivos y menú contextual.
@@ -83,11 +92,11 @@ Aurelius IDE no recopila tus datos. Tus archivos se quedan en el almacenamiento 
 ## 4. Novedades de esta versión (máx. 500 caracteres)
 
 ```
-Versión 1.4
-• 8 herramientas nuevas (32): calculadora de programador, consultas JSON, Markdown → HTML, cifrado AES, imagen → Base64, escalas de color y sombras CSS.
-• Snippets propios y tecla ⚡; barra de selección con copiar, envolver, mayúsculas e IA.
-• Papelera con «Deshacer», favoritos y menú de pestañas.
-• Markdown en vivo y más fluidez.
+Versión 1.7
+• Nuevo diseño «Arcilla»: tonos cálidos, acento terracota y títulos con serif, en los temas Oscuro, Grafito, AMOLED y Claro.
+• Logo e icono nuevos.
+• Asistente de IA más limpio, con un cuadro de mensaje amplio.
+• Más fluida en móviles modestos: menos sombras, desenfoques y animaciones continuas.
 ```
 
 ## 5. Recursos gráficos
@@ -97,19 +106,19 @@ Versión 1.4
 | Icono de la app | `icon-512.png` | 512 × 512 PNG de 32 bits |
 | Gráfico destacado | `feature-graphic.jpg` | 1024 × 500 JPG o PNG de 24 bits |
 | Capturas de teléfono (8) | `screenshots/phone/*.jpg` | 1080 × 2160 (relación 1:2), entre 2 y 8 |
-| Capturas de tablet de 7" (4) | `screenshots/tablet-7/*.jpg` | 1920 × 1200 |
-| Capturas de tablet de 10" (4) | `screenshots/tablet-10/*.jpg` | 2560 × 1600 |
+| Capturas de tablet de 7" (5) | `screenshots/tablet-7/*.jpg` | 1920 × 1200 |
+| Capturas de tablet de 10" (5) | `screenshots/tablet-10/*.jpg` | 2560 × 1600 |
 
 Orden recomendado de las capturas de teléfono:
 
 1. `01-editor.jpg` — Un editor de verdad, hecho para el móvil
 2. `02-home.jpg` — Tu espacio de trabajo, en un vistazo
-3. `03-ai.jpg` — IA integrada: explica, corrige y crea
-4. `04-diff.jpg` — Revisa cada cambio antes de aplicarlo
-5. `05-git.jpg` — Git en tu bolsillo
-6. `06-preview.jpg` — Vista previa en vivo
-7. `07-tools.jpg` — 32 herramientas para desarrolladores
-8. `08-palette.jpg` — Rápido como el escritorio
+3. `03-orch.jpg` — Un equipo de IA trabajando a la vez
+4. `04-voice.jpg` — Edita tu código con la voz
+5. `05-ai.jpg` — IA integrada: explica, corrige y crea
+6. `06-git.jpg` — Git en tu bolsillo
+7. `07-preview.jpg` — Vista previa en vivo
+8. `08-tools.jpg` — 50 herramientas para desarrolladores
 
 ## 6. Clasificación de contenido (cuestionario IARC)
 
@@ -134,7 +143,7 @@ Respuestas sugeridas, coherentes con el funcionamiento de la app:
 - **¿Los datos se cifran en tránsito?** → **Sí** (HTTPS). *Excepción: si el usuario configura a propósito un servidor local por http, como Ollama en su red.*
 - **¿Los usuarios pueden solicitar que se eliminen los datos?** → **Sí**: todo se guarda en el dispositivo y se borra desde la app (eliminar proyectos y conversaciones) o al desinstalarla.
 - Git: los archivos se envían **solo** al servidor Git que el usuario indica al hacer push o pull; es una transferencia iniciada por el usuario a un servicio que él elige.
-- **No** se recopilan: ubicación, contactos, identificadores, información financiera, de salud, fotos, audio, registros de fallos ni analíticas.
+- **No** se recopilan: ubicación, contactos, identificadores, información financiera, de salud, fotos, audio, registros de fallos ni analíticas. La voz la procesa el servicio de reconocimiento del sistema; la app solo recibe el texto y no lo envía a ningún sitio salvo, si el usuario lo pide, al proveedor de IA.
 
 ## 8. Permisos
 
@@ -143,7 +152,9 @@ Respuestas sugeridas, coherentes con el funcionamiento de la app:
 | `INTERNET` | IA, Git, cliente HTTP y recursos externos en la vista previa |
 | `ACCESS_NETWORK_STATE` | Saber si hay conexión antes de las operaciones de red |
 
-No pide almacenamiento, cámara, ubicación ni contactos: los archivos del dispositivo se abren con el selector del sistema (Storage Access Framework).
+La edición por voz usa el reconocedor de voz del sistema (`RecognizerIntent`): la app **no** pide el permiso de micrófono ni graba audio; recibe solo el texto reconocido. Por eso se declara `<queries>` para `RECOGNIZE_SPEECH` (Android 11+), que no es un permiso.
+
+No pide almacenamiento, micrófono, cámara, ubicación ni contactos: los archivos del dispositivo se abren con el selector del sistema (Storage Access Framework).
 
 ## 9. Acceso a la app
 
@@ -180,10 +191,10 @@ Requisitos técnicos ya cumplidos: `targetSdkVersion 35`, `minSdkVersion 24`, si
 
 **Short description:**
 ```
-Code editor for Android with Git, AI, live preview and 32 developer tools
+Code editor with Git, an AI team, voice editing and 50 developer tools
 ```
 
 **Full description (summary):**
 ```
-Aurelius IDE turns your Android device into a real development environment. A fast code editor with syntax highlighting for 100+ languages, an extra-keys bar, Emmet, Prettier formatting and a command palette; built-in Git (clone, commit, push, pull, branches); an AI assistant that works with Claude, OpenAI, Gemini, OpenRouter and Ollama, with diff review before applying changes; live HTML preview, Markdown and JavaScript console; an Android shell terminal; and 24 offline developer tools (HTTP client, JSON, CSV, YAML, SQL, Base64, hashes, JWT, regex, cron, QR, colors, gradients and more). No ads, no account, your files stay on your device.
+Aurelius IDE turns your Android device into a real development environment. A fast code editor with syntax highlighting for 100+ languages, an extra-keys bar, Emmet, Prettier formatting and a command palette; built-in Git (clone, commit, push, pull, branches); an AI assistant that works with Claude, OpenAI, Gemini, OpenRouter and Ollama, with diff review before applying changes; live HTML preview, Markdown and JavaScript console; an AI orchestrator that runs several agents (different providers, models and roles) in parallel and merges their work; voice editing with commands, dictation and AI changes; an Android shell terminal; bookmarks, line operations and project stats; and 50 offline developer tools (HTTP client, JSON → types, JSON → SQL, CSV, YAML, Base64, hashes, JWT, regex, cron, QR, WCAG contrast, SVG, .env, IPv4 subnets and more). No ads, no account, your files stay on your device.
 ```

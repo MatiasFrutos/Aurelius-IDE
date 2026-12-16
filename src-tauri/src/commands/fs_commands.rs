@@ -12,7 +12,9 @@ use crate::core::fs::{
     read_text_file,
     rename_file_or_folder,
     save_settings,
+    read_directory_children,
     search_project_content,
+    validate_project_root,
     write_text_file,
     AiChatRequest,
     AiChatResponse,
@@ -22,10 +24,24 @@ use crate::core::fs::{
     SearchResult,
 };
 
+use crate::core::project_index::{project_stats as project_stats_core, ProjectStats};
+
 use std::{
     fs,
     path::{Path, PathBuf},
 };
+
+/// Ejecuta trabajo de disco en el pool de hilos bloqueantes para no frenar el runtime async
+/// (y con él, el resto de comandos y la interfaz).
+async fn blocking<T, F>(task: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(task)
+        .await
+        .map_err(|error| format!("La tarea en segundo plano falló: {error}"))?
+}
 
 fn normalize_absolute_path(value: String, label: &str) -> Result<PathBuf, String> {
     let trimmed = value.trim();
@@ -56,17 +72,33 @@ pub async fn open_project_dialog() -> Result<Option<String>, String> {
 
 #[tauri::command]
 pub async fn read_project_tree(project_path: String) -> Result<Vec<FileNode>, String> {
-    build_project_tree(project_path)
+    blocking(move || build_project_tree(project_path)).await
+}
+
+/// Contenido de una carpeta perezosa (node_modules, target, .git…) al expandirla.
+#[tauri::command]
+pub async fn read_dir_children(dir_path: String) -> Result<Vec<FileNode>, String> {
+    blocking(move || read_directory_children(dir_path)).await
+}
+
+/// Estadísticas del proyecto calculadas en paralelo: archivos, líneas, lenguajes, TODO.
+#[tauri::command]
+pub async fn project_stats(project_path: String) -> Result<ProjectStats, String> {
+    blocking(move || {
+        let root = validate_project_root(project_path)?;
+        Ok(project_stats_core(&root))
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn read_file(file_path: String) -> Result<String, String> {
-    read_text_file(file_path)
+    blocking(move || read_text_file(file_path)).await
 }
 
 #[tauri::command]
 pub async fn write_file(file_path: String, content: String) -> Result<(), String> {
-    write_text_file(file_path, content)
+    blocking(move || write_text_file(file_path, content)).await
 }
 
 #[tauri::command]
@@ -86,7 +118,7 @@ pub async fn rename_path(current_path: String, new_name: String) -> Result<Strin
 
 #[tauri::command]
 pub async fn delete_path(target_path: String) -> Result<(), String> {
-    delete_file_or_folder(target_path)
+    blocking(move || delete_file_or_folder(target_path)).await
 }
 
 #[tauri::command]
@@ -178,7 +210,7 @@ pub async fn write_settings(settings: AppSettings) -> Result<AppSettings, String
 
 #[tauri::command]
 pub async fn search_project(project_path: String, query: String) -> Result<Vec<SearchResult>, String> {
-    search_project_content(project_path, query)
+    blocking(move || search_project_content(project_path, query)).await
 }
 
 #[tauri::command]

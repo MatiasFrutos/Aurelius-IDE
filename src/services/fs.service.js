@@ -116,6 +116,20 @@ export function readProjectTree(projectPath) {
   });
 }
 
+/** Contenido de una carpeta perezosa (node_modules, target, .git…), calculado en Rust. */
+export function readDirChildren(dirPath) {
+  return invoke("read_dir_children", {
+    dirPath: assertPath(dirPath, "La ruta de la carpeta")
+  });
+}
+
+/** Estadísticas del proyecto (archivos, líneas, lenguajes, TODO) calculadas en Rust en paralelo. */
+export function projectStats(projectPath) {
+  return invoke("project_stats", {
+    projectPath: assertPath(projectPath, "La ruta del proyecto")
+  });
+}
+
 export function readFile(filePath) {
   return invoke("read_file", {
     filePath: assertPath(filePath, "La ruta del archivo")

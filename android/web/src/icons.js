@@ -10,7 +10,11 @@ import {
   BookOpen, ScanSearch, ExternalLink, ChevronsUpDown, Maximize2, Minimize2, ListOrdered, MessageSquareQuote,
   Lock, LockOpen, House, Wrench, LayoutGrid, Rocket, Clock, FileDiff, AlignLeft, Server, Globe, Atom, NotebookPen,
   Smartphone, Pin, Star, GitBranch, QrCode, Table, Timer, Ruler, Send as SendIcon, Paintbrush, Database,
-  Scissors, Calculator, SwatchBook, Box, KeyRound, FileSearch
+  Scissors, Calculator, SwatchBook, Box, KeyRound, FileSearch,
+  Mic, MicOff, Workflow, AudioLines, ListChecks, GitMerge, Network, BrainCircuit, Split, Route, Crown,
+  LoaderCircle, CircleCheck, CircleX, SlidersHorizontal, Users,
+  Bookmark, ArrowDownAZ, ListFilter, Repeat, Shuffle, ChartPie, FileDown, ListTodo,
+  Contrast, PenTool, GitCommitHorizontal, ALargeSmall, Pilcrow
 } from "lucide";
 
 const ICONS = {
@@ -32,7 +36,13 @@ const ICONS = {
   diff: FileDiff, format: AlignLeft, server: Server, globe: Globe, atom: Atom, notebook: NotebookPen,
   phone: Smartphone, pin: Pin, star: Star, branch: GitBranch, qr: QrCode, table: Table, timer: Timer,
   ruler: Ruler, request: SendIcon, brush: Paintbrush, database: Database,
-  scissors: Scissors, calculator: Calculator, swatch: SwatchBook, box: Box, key: KeyRound, filesearch: FileSearch
+  scissors: Scissors, calculator: Calculator, swatch: SwatchBook, box: Box, key: KeyRound, filesearch: FileSearch,
+  mic: Mic, "mic-off": MicOff, workflow: Workflow, waves: AudioLines, "list-checks": ListChecks, merge: GitMerge,
+  network: Network, brain: BrainCircuit, split: Split, route: Route, crown: Crown, loader: LoaderCircle,
+  "check-circle": CircleCheck, "x-circle": CircleX, sliders: SlidersHorizontal, users: Users,
+  bookmark: Bookmark, sort: ArrowDownAZ, filter: ListFilter, repeat: Repeat, shuffle: Shuffle, chart: ChartPie,
+  "file-down": FileDown, todo: ListTodo,
+  contrast: Contrast, vector: PenTool, commit: GitCommitHorizontal, "text-size": ALargeSmall, pilcrow: Pilcrow
 };
 
 const cache = new Map();

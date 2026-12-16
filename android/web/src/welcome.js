@@ -60,7 +60,7 @@ Editor de código rápido y cómodo, pensado para el móvil.
 `,
   "style.css": `:root {
   color-scheme: dark;
-  --accent: #38bdf8;
+  --accent: #d97757;
 }
 
 body {
@@ -69,16 +69,16 @@ body {
   display: grid;
   place-items: center;
   font-family: system-ui, sans-serif;
-  background: radial-gradient(circle at 30% 20%, #1b2033, #0a0c14);
-  color: #e9ecf4;
+  background: #1f1e1d;
+  color: #ece9e1;
 }
 
 .card {
   width: min(90vw, 420px);
   padding: 28px;
-  border: 1px solid #ffffff1a;
+  border: 1px solid #f0eee617;
   border-radius: 20px;
-  background: #11141f;
+  background: #262624;
 }
 
 button {
@@ -86,7 +86,7 @@ button {
   border: 0;
   border-radius: 999px;
   background: var(--accent);
-  color: #04121c;
+  color: #fff;
   font-weight: 600;
 }
 `,

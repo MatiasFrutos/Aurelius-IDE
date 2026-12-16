@@ -5,6 +5,7 @@ import { session } from "./store.js";
 import * as editor from "./editor.js";
 import { render as renderMd } from "./markdown.js";
 import { showDiff } from "./diff.js";
+import { listen } from "./voice.js";
 import { REPORT_EMAIL } from "./config.js";
 import { t, info as langInfo } from "./i18n.js";
 import { icon } from "./icons.js";
@@ -66,6 +67,7 @@ export function init(el) {
   root.innerHTML = `
     <div class="ai-head">
       <button class="ai-provider" data-act="provider">${icon("bot", 17)}<span class="ai-provider-label"></span>${icon("updown", 14)}</button>
+      <button class="icon-btn" data-act="orch" title="Orquestador">${icon("workflow")}</button>
       <button class="icon-btn" data-act="history" title="Historial">${icon("history")}</button>
       <button class="icon-btn" data-act="new" title="Nueva conversación">${icon("new-chat")}</button>
     </div>
@@ -77,6 +79,7 @@ export function init(el) {
         <button class="ctx-chip on" data-ctx="sel">${icon("select", 13)}Selección</button>
       </div>
       <form class="ai-form">
+        <button class="ai-mic" type="button" data-act="mic" aria-label="Dictar">${icon("mic", 18)}</button>
         <textarea class="ai-input" rows="1" placeholder="Pregunta o pide un cambio…" enterkeyhint="enter" spellcheck="true"></textarea>
         <button class="ai-send" type="submit" aria-label="Enviar">${icon("send", 19)}</button>
       </form>
@@ -117,6 +120,12 @@ async function onClick(e) {
   const act = e.target.closest("[data-act]")?.dataset.act;
   if (act === "provider") return providerMenu();
   if (act === "history") return historyMenu();
+  if (act === "orch") { document.dispatchEvent(new CustomEvent("aurelius:orch")); return; }
+  if (act === "mic") {
+    const text = await listen({ prompt: t("Haz tu pregunta") }).catch((err) => { toast(err.message, { kind: "error" }); return null; });
+    if (text) { inputEl.value = inputEl.value ? `${inputEl.value.trimEnd()} ${text}` : text; autosize(); inputEl.focus(); }
+    return;
+  }
   if (act === "new") { chat = null; renderChat(); inputEl.focus(); return; }
   const skill = e.target.closest("[data-skill]");
   if (skill) {
@@ -168,7 +177,7 @@ export async function providerMenu() {
   if ((p.key && !p.apiKey) || !p.baseUrl || !p.model) return editProvider(choice);
 }
 
-export async function editProvider(id = config.provider) {
+export async function editProvider(id = config.provider, { activate = true } = {}) {
   const p = pconf(id);
   const fields = [
     { name: "model", label: "Modelo", value: p.model, placeholder: PROVIDERS[id].model || "nombre-del-modelo" },
@@ -176,12 +185,13 @@ export async function editProvider(id = config.provider) {
   ];
   if (PROVIDERS[id].key) fields.unshift({ name: "apiKey", label: "Clave de API", type: "password", value: p.apiKey, placeholder: "Se guarda solo en este dispositivo" });
   const res = await dialog({ title: PROVIDERS[id].label, fields, ok: "Guardar" });
-  if (!res) return;
+  if (!res) return false;
   config.providers[id] = { ...config.providers[id], ...res };
-  config.provider = id;
+  if (activate) config.provider = id;
   store(CONFIG_KEY, config);
   updateProviderLabel();
   toast("Proveedor guardado");
+  return true;
 }
 
 /* ------------------------------------------------------------------ */
@@ -221,7 +231,7 @@ function renderChat() {
   if (!chat || !chat.messages.length) {
     msgsEl.innerHTML = `
       <div class="ai-empty">
-        <div class="ai-logo">${icon("sparkles", 28)}</div>
+        <div class="ai-logo" aria-hidden="true">✻</div>
         <h3>Aurelius AI</h3>
         <p>Pregunta sobre tu código, pide cambios o usa una acción rápida. El archivo abierto se envía como contexto.</p>
         <div class="ai-examples">
@@ -530,20 +540,42 @@ function openaiRequest(p, messages) {
   };
 }
 
+/** Configuración efectiva de un proveedor (con el modelo opcional de un agente del orquestador). */
+export function providerConfig(id = config.provider, model = "") {
+  if (!PROVIDERS[id]) id = config.provider;
+  const p = pconf(id);
+  return { ...p, id, model: model || p.model };
+}
+
+/** Proveedores listos para usar (con clave si la necesitan, URL y modelo). */
+export function readyProviders({ saved = false } = {}) {
+  return Object.keys(PROVIDERS).filter((id) => {
+    if (saved && !config.providers[id]) return false; // solo los que el usuario configuró
+    const p = pconf(id);
+    return p.baseUrl && p.model && (!p.key || p.apiKey);
+  });
+}
+
+export function currentProvider() {
+  return config.provider;
+}
+
 /**
- * Respuesta completa a un único prompt, sin tocar el chat (mensajes de commit, explicaciones de errores…).
- * Usa el mismo proveedor y modelo configurados.
+ * Petición en streaming con cualquier proveedor. Devuelve { done, abort }: done resuelve con el texto completo.
+ * La usan generate(), la voz y el orquestador (varias a la vez, una por agente).
  */
-export async function generate(prompt, { system = systemPrompt() } = {}) {
-  const p = pconf();
-  if (p.key && !p.apiKey) { editProvider(); throw new Error("Configura la clave de API de la IA"); }
-  if (!p.baseUrl || !p.model) { editProvider(); throw new Error("Configura el proveedor de IA"); }
-  const messages = [{ role: "user", content: prompt }];
+export function streamText(p, { messages, system = systemPrompt(), onDelta } = {}) {
+  if (p.key && !p.apiKey) return { done: Promise.reject(new Error(t("Falta la clave de API de {0}", p.label))), abort() {} };
+  if (!p.baseUrl || !p.model) return { done: Promise.reject(new Error(t("Configura el proveedor {0}", p.label))), abort() {} };
   const req = p.protocol === "anthropic" ? anthropicRequest(p, messages) : openaiRequest(p, messages);
   if (p.protocol === "anthropic") req.body.system = system;
   else req.body.messages[0] = { role: "system", content: system };
   const reply = { role: "assistant", content: "" };
   let status = 0, raw = "", buf = "";
+  const take = (evt) => {
+    const d = req.parse(evt, reply);
+    if (d) { reply.content += d; onDelta?.(d, reply.content); }
+  };
   const h = httpStream({
     url: req.url, headers: req.headers, body: JSON.stringify(req.body),
     onStatus: (st) => { status = st; },
@@ -554,16 +586,38 @@ export async function generate(prompt, { system = systemPrompt() } = {}) {
       while ((idx = buf.search(/\r?\n\r?\n/)) >= 0) {
         const evt = buf.slice(0, idx);
         buf = buf.slice(idx).replace(/^\r?\n\r?\n/, "");
-        reply.content += req.parse(evt, reply) || "";
+        take(evt);
       }
     }
   });
-  await h.done;
-  if (buf.trim() && status < 400) reply.content += req.parse(buf, reply) || "";
-  if (status >= 400) throw new Error(apiError(status, raw));
-  if (reply.error) throw new Error(reply.error);
-  if (!reply.content.trim()) throw new Error("La IA no devolvió texto");
-  return reply.content;
+  const done = h.done.then(() => {
+    if (buf.trim() && status < 400) take(buf);
+    if (status >= 400) throw new Error(apiError(status, raw));
+    if (reply.error) throw new Error(reply.error);
+    if (!reply.content.trim()) throw new Error(t("La IA no devolvió texto"));
+    return reply.content;
+  });
+  return { done, abort: () => h.abort() };
+}
+
+/**
+ * Respuesta completa a un único prompt, sin tocar el chat (mensajes de commit, explicaciones de errores…).
+ * Usa el mismo proveedor y modelo configurados.
+ */
+export async function generate(prompt, { system = systemPrompt() } = {}) {
+  const p = pconf();
+  if (p.key && !p.apiKey) { editProvider(); throw new Error("Configura la clave de API de la IA"); }
+  if (!p.baseUrl || !p.model) { editProvider(); throw new Error("Configura el proveedor de IA"); }
+  return streamText(p, { messages: [{ role: "user", content: prompt }], system }).done;
+}
+
+export { systemPrompt };
+
+/** Abre como conversación nueva un resultado del orquestador para seguir trabajando con él. */
+export function importChat(title, text) {
+  chat = { id: `c${Date.now().toString(36)}`, title: String(title).slice(0, 60), updated: Date.now(), messages: [{ role: "user", content: title }, { role: "assistant", content: text }] };
+  persist();
+  renderChat();
 }
 
 /** Envía una pregunta desde fuera (p. ej. menú "Preguntar a la IA sobre la selección"). */

@@ -115,4 +115,22 @@ add(product, qty = 1) {
 \`\`\`
 `;
 
-module.exports = { files, aiAnswer };
+// Orquestador: plan del arquitecto, respuesta de cada agente y síntesis final.
+const orchPlan = JSON.stringify({
+  plan: "Cupones en tres frentes: lógica, pruebas y documentación.",
+  tasks: [
+    { title: "Lógica de cupones en Cart", agent: "GPT-5", prompt: "Añade applyCoupon(code) a la clase Cart con porcentaje y monto fijo, validando caducidad y mínimo de compra." },
+    { title: "Tests del carrito con cupones", agent: "Gemini", prompt: "Escribe tests con node:test para applyCoupon: válidos, caducados, mínimo no alcanzado y total nunca negativo." },
+    { title: "Documentación", agent: "Llama local", prompt: "Documenta los cupones en el README con ejemplos de uso." }
+  ]
+});
+
+const ORCH_ANSWERS = {
+  "Lógica de cupones": "Añado `applyCoupon()` con dos tipos de descuento:\n\n```js:js/coupons.js\nexport const COUPONS = {\n  BIENVENIDA10: { type: \"percent\", value: 10, min: 0 },\n  ENVIO5: { type: \"fixed\", value: 5, min: 30 }\n};\n\nexport function discount(total, code, now = Date.now()) {\n  const c = COUPONS[code];\n  if (!c) throw new Error(\"Cupón no válido\");\n  if (total < c.min) throw new Error(`Mínimo de ${c.min} €`);\n  const off = c.type === \"percent\" ? total * c.value / 100 : c.value;\n  return Math.min(off, total);\n}\n```\n",
+  "Tests del carrito": "Cuatro casos cubiertos:\n\n```js:test/coupons.test.js\nimport test from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { discount } from \"../js/coupons.js\";\n\ntest(\"porcentaje\", () => assert.equal(discount(100, \"BIENVENIDA10\"), 10));\ntest(\"mínimo\", () => assert.throws(() => discount(20, \"ENVIO5\")));\n```\n",
+  "Documentación": "## Cupones\n\nUsa `cart.applyCoupon(\"BIENVENIDA10\")` para aplicar un 10 % de descuento. Los cupones de importe fijo exigen un mínimo de compra."
+};
+const orchTask = (body) => Object.entries(ORCH_ANSWERS).find(([k]) => body.includes(k))?.[1] || aiAnswer;
+const orchSynth = "Listo: los tres agentes coinciden. Resumen de los cambios:\n\n1. **js/coupons.js** — cupones de porcentaje e importe fijo, con mínimo de compra.\n2. **Cart.applyCoupon()** — aplica el descuento sin dejar el total en negativo.\n3. **test/coupons.test.js** — 4 pruebas con node:test.\n4. **README** — sección de cupones con ejemplos.\n\n```js:js/coupons.js\nexport const COUPONS = {\n  BIENVENIDA10: { type: \"percent\", value: 10, min: 0 },\n  ENVIO5: { type: \"fixed\", value: 5, min: 30 }\n};\n```\n";
+
+module.exports = { files, aiAnswer, orchPlan, orchTask, orchSynth };

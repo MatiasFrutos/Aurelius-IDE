@@ -25,7 +25,7 @@ export const TEMPLATES = [
   <script src="js/app.js"></script>`, `<link rel="stylesheet" href="css/style.css" />`),
       "css/style.css": `:root {
   color-scheme: light dark;
-  --accent: #38bdf8;
+  --accent: #d97757;
   font-family: system-ui, sans-serif;
 }
 
@@ -44,7 +44,7 @@ button {
   border: 0;
   border-radius: 999px;
   background: var(--accent);
-  color: #04121c;
+  color: #fff;
   font-weight: 600;
 }
 `,
