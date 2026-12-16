@@ -9,6 +9,7 @@ import { initProfile, openProfile } from "./profile.js";
 import { openVoiceSettings } from "../voice/voice.js";
 import { getDensity, toggleDensity } from "../../app/zoom.js";
 import { exportBackup, importBackupFromFile } from "./backup.js";
+import { projectStats } from "../../services/fs.service.js";
 import { gitRun } from "../../services/shell.service.js";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 
@@ -60,16 +61,22 @@ export function extensionStats(nodes = appState.fileTree) {
   return { files, dirs, rows: [...by.entries()].sort((a, b) => b[1] - a[1]) };
 }
 
-function showExtensionStats() {
+async function showExtensionStats() {
   if (!appState.projectPath) return toastInfo(t("Abrí un proyecto primero.", "Open a project first."), "Explorer");
-  const { files, dirs, rows } = extensionStats();
-  const max = Math.max(1, ...rows.map((r) => r[1]));
+  let stats;
+  try {
+    stats = await projectStats(appState.projectPath);
+  } catch (error) {
+    return toastError(String(error), "Explorer");
+  }
+  const rows = [...stats.languages].sort((a, b) => b.files - a.files).slice(0, 20);
+  const max = Math.max(1, ...rows.map((r) => r.files));
   openOverlay({
     title: t("Archivos por extensión", "Files by extension"),
     icon: "files",
     width: 520,
-    body: `<p style="margin:0 0 10px;color:var(--au-muted)">${files} ${t("archivos", "files")} · ${dirs} ${t("carpetas", "folders")}</p>
-      <div class="au-tb__hashes">${rows.slice(0, 20).map(([e, n]) => `<div class="au-tb__bar"><b>.${esc(e)}</b><span style="--w:${(n / max) * 100}%"></span><code>${n}</code></div>`).join("")}</div>`
+    body: `<p style="margin:0 0 10px;color:var(--au-muted)">${stats.files.toLocaleString()} ${t("archivos", "files")} · ${stats.dirs.toLocaleString()} ${t("carpetas", "folders")} · ${stats.lines.toLocaleString()} ${t("líneas", "lines")} · ${stats.elapsed_ms} ms</p>
+      <div class="au-tb__hashes">${rows.map((r) => `<div class="au-tb__bar"><b>.${esc(r.ext)}</b><span style="--w:${(r.files / max) * 100}%"></span><code>${r.files.toLocaleString()} · ${r.lines.toLocaleString()} ${t("lín.", "ln")}</code></div>`).join("")}</div>`
   });
 }
 

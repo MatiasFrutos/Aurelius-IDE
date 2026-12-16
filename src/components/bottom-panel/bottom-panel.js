@@ -1,9 +1,39 @@
 // src/components/bottom-panel/bottom-panel.js
-import { Terminal as XtermTerminal } from "@xterm/xterm";
-import { FitAddon } from "@xterm/addon-fit";
-import { WebLinksAddon } from "@xterm/addon-web-links";
-import { SearchAddon } from "@xterm/addon-search";
-import { Unicode11Addon } from "@xterm/addon-unicode11";
+/* xterm (≈340 KB) se descarga aparte: al abrir la primera terminal o en un momento libre
+   después del arranque. Así la ventana aparece antes. */
+let XtermTerminal;
+let FitAddon;
+let WebLinksAddon;
+let SearchAddon;
+let Unicode11Addon;
+let xtermLoading = null;
+
+export function loadXterm() {
+  xtermLoading ||= Promise.all([
+    import("@xterm/xterm"),
+    import("@xterm/addon-fit"),
+    import("@xterm/addon-web-links"),
+    import("@xterm/addon-search"),
+    import("@xterm/addon-unicode11")
+  ]).then(([xterm, fit, links, search, unicode]) => {
+    XtermTerminal = xterm.Terminal;
+    FitAddon = fit.FitAddon;
+    WebLinksAddon = links.WebLinksAddon;
+    SearchAddon = search.SearchAddon;
+    Unicode11Addon = unicode.Unicode11Addon;
+  }).catch((error) => {
+    xtermLoading = null;
+    throw error;
+  });
+
+  return xtermLoading;
+}
+
+if (typeof window !== "undefined") {
+  const preload = () => loadXterm().catch(() => {});
+  if (typeof requestIdleCallback === "function") requestIdleCallback(preload, { timeout: 4000 });
+  else setTimeout(preload, 1500);
+}
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import { appState } from "../../app/state.js";
@@ -1815,6 +1845,14 @@ async function mountActiveTerminal() {
 
   if (!record) {
     return;
+  }
+
+  if (!XtermTerminal) {
+    await loadXterm();
+
+    if (!container.isConnected || activeBottomTab !== "terminal") {
+      return;
+    }
   }
 
   const terminalViewAttached = isTerminalViewAttached(record, container);

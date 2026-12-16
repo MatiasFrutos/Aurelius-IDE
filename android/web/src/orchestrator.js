@@ -17,7 +17,7 @@ import { $, esc, toast, sheet, dialog, confirm, basename, joinPath, timeAgo } fr
 const AGENTS_KEY = "aurelius.mobile.agents.v1";
 const MISSIONS_KEY = "aurelius.mobile.missions.v1";
 const ORCH_KEY = "aurelius.mobile.orch.v1";
-const COLORS = ["#7c9cff", "#f59e0b", "#34d399", "#f472b6", "#22d3ee", "#a78bfa", "#fb7185", "#facc15"];
+const COLORS = ["#d97757", "#6fa8dc", "#78b382", "#b88ad1", "#e3b55b", "#5fb3b3", "#e0787f", "#a3906b"];
 const MAX_FILE = 60000;
 const MAX_OUT = 24000;
 

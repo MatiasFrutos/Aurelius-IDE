@@ -2,6 +2,24 @@
 
 Historial de cambios de Aurelius IDE (movido desde el README).
 
+## Escritorio 1.2 — más rápido (Rust) y logo nuevo
+
+- **Árbol de archivos**: `node_modules`, `target`, `.git` y otras carpetas pesadas ya no se recorren al abrir el proyecto; Rust las lee al expandirlas, un nivel por vez.
+- **Búsqueda en el proyecto** en paralelo con el motor de ripgrep (`ignore`): usa todos los núcleos y respeta `.gitignore`.
+- **Estadísticas del proyecto en Rust** (`project_stats`): archivos, líneas, lenguajes, más largos y TODO/FIXME de todo el proyecto, en lugar de leer hasta 250 archivos desde JavaScript.
+- Lectura, escritura y borrado de archivos, monitor y `cargo check` corren en hilos aparte: la interfaz no se congela.
+- Binario release con LTO y `codegen-units = 1`.
+- **Arranque**: el JavaScript inicial bajó de 2,2 MB a 1,3 MB; los lenguajes del editor y la terminal se cargan cuando se usan por primera vez.
+- **Escritura fluida**: los cambios se agrupan por cuadro y las pestañas solo se redibujan cuando cambia el estado guardado/sin guardar.
+- **Logo nuevo** (terracota con «A» y destello) en los íconos de la app y la barra superior.
+
+## Android 1.7 — estilo Arcilla y logo nuevo
+
+- **Interfaz rediseñada con el estilo «Arcilla»** del escritorio: neutros cálidos, acento terracota, Inter para la interfaz y Source Serif para los títulos. Selección suave en lugar de barras de color y brillos.
+- **Logo e icono nuevos**: la «A» crema con chispa sobre fondo terracota, en el lanzador, el arranque, el inicio y Ajustes.
+- **Asistente de IA** más limpio: saludo ✻, mensajes propios en burbuja neutra, respuestas sin burbuja y compositor amplio con botón de envío terracota.
+- **Más fluida**: fuera desenfoques, degradados, sombras grandes y animaciones continuas; los temas Oscuro, Grafito, AMOLED y Claro usan la nueva paleta (también en la barra de estado).
+
 ## Escritorio 1.1 — interfaz nueva «Arcilla» e instalador para Omarchy
 
 - **Interfaz rediseñada**: neutros cálidos, acento terracota, tipografía Inter para la interfaz y Source Serif para títulos. El editor, el panel inferior y el asistente son tarjetas redondeadas que flotan sobre el fondo; pestañas, menús y barra de actividad con selección suave en lugar de bordes y brillos.

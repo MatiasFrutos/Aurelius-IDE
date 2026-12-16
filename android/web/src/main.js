@@ -1,6 +1,8 @@
 // Aurelius IDE · Android — arranque, navegación y unión de los módulos.
 import "@fontsource-variable/jetbrains-mono/wght.css";
 import "@fontsource-variable/jetbrains-mono/wght-italic.css";
+import "@fontsource-variable/inter/wght.css";
+import "@fontsource-variable/source-serif-4/wght.css";
 import "./styles.css";
 import { isNative, call, on, fs, info, haptic } from "./native.js";
 import { settings, setSetting, onSettings, session, saveSession, DEFAULT_SETTINGS } from "./store.js";
@@ -40,12 +42,12 @@ const VIEWS = {
 };
 
 const THEMES = {
-  dark: { label: "Oscuro", bg: "#0b0c10", light: false },
-  dim: { label: "Grafito", bg: "#16171b", light: false },
+  dark: { label: "Oscuro", bg: "#1f1e1d", light: false },
+  dim: { label: "Grafito", bg: "#2a2927", light: false },
   amoled: { label: "AMOLED", bg: "#000000", light: false },
-  light: { label: "Claro", bg: "#f4f5f8", light: true }
+  light: { label: "Claro", bg: "#f0eee6", light: true }
 };
-const ACCENTS = ["#38bdf8", "#a78bfa", "#34d399", "#f472b6", "#fbbf24", "#fb7185", "#60a5fa", "#2dd4bf"];
+const ACCENTS = ["#d97757", "#c8956b", "#78b382", "#6fa8dc", "#8b7cff", "#e3b55b", "#e0787f", "#38bdf8"];
 
 let currentView = "editor";
 let orchReady = false;

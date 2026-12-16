@@ -10,9 +10,13 @@
     [`${P}/src/utils/format.js`]: 'export const formatPrice = (n) => new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS" }).format(n);\n',
     [`${P}/src/styles.css`]: ":root { --accent: #d97757; }\nbody { margin: 0; font-family: system-ui; }\n",
     [`${P}/src-tauri/Cargo.toml`]: '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n',
-    [`${P}/.gitignore`]: "node_modules\ndist\n"
+    [`${P}/.gitignore`]: "node_modules\ndist\n",
+    [`${P}/node_modules/left-pad/index.js`]: "module.exports = (s) => s;\n",
+    [`${P}/node_modules/left-pad/package.json`]: '{ "name": "left-pad" }\n'
   };
-  function tree(dir) {
+  // Igual que Rust: las carpetas pesadas llegan "perezosas" y se cargan al expandirlas.
+  const LAZY = new Set(["node_modules", ".git", "target"]);
+  function tree(dir, shallow = false) {
     const kids = new Map();
     for (const f of Object.keys(files)) {
       if (!f.startsWith(dir + "/")) continue;
@@ -20,7 +24,8 @@
       const name = rest.split("/")[0];
       const path = `${dir}/${name}`;
       const isDir = rest.includes("/");
-      if (!kids.has(name)) kids.set(name, { name, path, is_dir: isDir, children: isDir ? tree(path) : [] });
+      const lazy = isDir && (shallow || LAZY.has(name));
+      if (!kids.has(name)) kids.set(name, { name, path, is_dir: isDir, lazy, children: isDir && !lazy ? tree(path) : [] });
     }
     return [...kids.values()].sort((a, b) => (b.is_dir - a.is_dir) || a.name.localeCompare(b.name));
   }
@@ -41,6 +46,8 @@
     read_recent_projects: () => [{ name: "aurelius-demo", path: P, opened_at: Date.now() / 1000 }, { name: "wirtz-api", path: "/home/dev/wirtz-api", opened_at: Date.now() / 1000 - 9000 }],
     add_recent_project: () => null,
     read_project_tree: () => tree(P),
+    read_dir_children: (a) => tree(a.dirPath, true),
+    project_stats: () => ({ files: Object.keys(files).length, text_files: Object.keys(files).length, dirs: 4, bytes: 2048, lines: 42, todos: 1, languages: [{ ext: "js", files: 4, lines: 30, bytes: 1500 }, { ext: "md", files: 1, lines: 7, bytes: 200 }], largest: [{ path: `${P}/src/main.js`, lines: 18, bytes: 600 }], todo_hits: [{ path: `${P}/src/main.js`, line: 3, kind: "TODO", text: "// TODO: demo" }], elapsed_ms: 3 }),
     read_file: (a) => { const k = a.filePath || a.file_path || a.path; if (files[k] == null) throw `No existe: ${k}`; return files[k]; },
     write_file: (a) => { files[a.filePath || a.path] = a.content; return null; },
     search_project: () => [],

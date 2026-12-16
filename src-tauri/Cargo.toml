@@ -1,6 +1,6 @@
 [package]
 name = "aurelius-ide"
-version = "1.1.0"
+version = "1.2.0"
 description = "Aurelius IDE - Linux-first lightweight IDE"
 authors = ["Matias"]
 edition = "2021"
@@ -25,3 +25,15 @@ futures-util = "0.3"
 portable-pty = "0.8"
 uuid = { version = "1", features = ["v4"] }
 tiny_http = "0.12"
+ignore = "0.4"
+
+# Binario de producción: máximo rendimiento y tamaño reducido.
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+
+# Compilación de desarrollo más ágil: las dependencias se optimizan una vez.
+[profile.dev.package."*"]
+opt-level = 2

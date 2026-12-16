@@ -5,7 +5,7 @@
         <item name="android:colorBackground">@color/au_bg</item>
         <item name="android:statusBarColor">@color/au_bg</item>
         <item name="android:navigationBarColor">@color/au_bg</item>
-        <item name="android:colorAccent">#38BDF8</item>
+        <item name="android:colorAccent">#D97757</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowSplashScreenBackground">@color/au_bg</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>

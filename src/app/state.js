@@ -338,11 +338,12 @@ function normalizeFileTreeNode(node) {
     name,
     path,
     is_dir: isDir,
-    children
+    children,
+    lazy: isDir && Boolean(safeNode.lazy) && !children.length
   };
 }
 
-function normalizeFileTree(tree) {
+export function normalizeFileTree(tree) {
   if (!Array.isArray(tree)) {
     return [];
   }
@@ -963,6 +964,7 @@ function leavePageMode() {
 }
 
 export function setActiveFile({ path, content }) {
+  flushPendingEditorChange();
   leavePageMode();
   const normalizedPath = normalizePath(path);
 
@@ -988,6 +990,7 @@ export function setActiveFile({ path, content }) {
 }
 
 export function setActiveTab(path) {
+  flushPendingEditorChange();
   leavePageMode();
   const normalizedPath = normalizePath(path);
   const tab = appState.openTabs.find((item) => item.path === normalizedPath);
@@ -997,6 +1000,20 @@ export function setActiveTab(path) {
   }
 
   syncStateFromTab(tab);
+}
+
+/* El editor agrupa los cambios por cuadro (ver components/editor/editor.js). Antes de leer
+   o cambiar pestañas se vuelcan los cambios pendientes para no perder ninguna tecla. */
+let pendingEditorFlush = null;
+
+export function setPendingEditorFlush(fn) {
+  pendingEditorFlush = fn;
+}
+
+export function flushPendingEditorChange() {
+  const fn = pendingEditorFlush;
+  pendingEditorFlush = null;
+  fn?.();
 }
 
 export function updateActiveTabContent(content) {
@@ -1058,6 +1075,7 @@ export function markActiveTabSaved(content) {
 }
 
 export function closeTab(path) {
+  flushPendingEditorChange();
   const normalizedPath = normalizePath(path);
   const index = appState.openTabs.findIndex((tab) => tab.path === normalizedPath);
 
@@ -1083,6 +1101,7 @@ export function closeTab(path) {
 }
 
 export function updateTabPath(oldPath, newPath, content) {
+  flushPendingEditorChange();
   const normalizedOldPath = normalizePath(oldPath);
   const normalizedNewPath = normalizePath(newPath);
   const normalizedContent = normalizeContent(content);
@@ -1113,6 +1132,7 @@ export function updateTabPath(oldPath, newPath, content) {
 }
 
 export function removeTabsByPath(targetPath) {
+  flushPendingEditorChange();
   const normalizedTargetPath = normalizePath(targetPath);
 
   if (!normalizedTargetPath) {
@@ -1144,14 +1164,17 @@ export function setDirty(value) {
 }
 
 export function hasDirtyTabs() {
+  flushPendingEditorChange();
   return appState.openTabs.some((tab) => tab.isDirty);
 }
 
 export function getDirtyTabs() {
+  flushPendingEditorChange();
   return appState.openTabs.filter((tab) => tab.isDirty);
 }
 
 export function getActiveTab() {
+  flushPendingEditorChange();
   return appState.openTabs.find((tab) => tab.path === appState.activeFilePath) || null;
 }
 

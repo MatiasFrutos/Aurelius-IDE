@@ -5,7 +5,9 @@ import {
   appState,
   updateActiveTabContent,
   updateCursorPosition,
-  setEditorView
+  setEditorView,
+  setPendingEditorFlush,
+  flushPendingEditorChange
 } from "../../app/state.js";
 
 import { t } from "../../app/i18n.js";
@@ -1083,31 +1085,59 @@ export function mountEditor() {
   mount.innerHTML = "";
 
   if (appState.editorView) {
+    flushPendingEditorChange();
     appState.editorView.destroy();
     setEditorView(null);
   }
 
+  // Cambios y cursor se agrupan en un cuadro: una sola lectura del documento y una sola
+  // actualización de la barra de estado aunque lleguen varias transacciones seguidas.
+  let frame = 0;
+  let docDirty = false;
+  const filePath = appState.activeFilePath;
+
+  const flush = () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    setPendingEditorFlush(null);
+
+    if (docDirty) {
+      docDirty = false;
+
+      if (appState.activeFilePath === filePath) {
+        const wasDirty = appState.isDirty;
+        updateActiveTabContent(view.state.doc.toString());
+
+        if (wasDirty !== appState.isDirty) {
+          document.dispatchEvent(
+            new CustomEvent("aurelius:dirty-change", {
+              detail: { filePath, isDirty: appState.isDirty }
+            })
+          );
+        }
+      }
+    }
+
+    updateStatusbar();
+  };
+
+  const schedule = () => {
+    setPendingEditorFlush(flush);
+    if (!frame) frame = requestAnimationFrame(flush);
+  };
+
   const view = createEditor({
     parent: mount,
     content: appState.activeFileContent,
-    filePath: appState.activeFilePath,
+    filePath,
     diagnostics: appState.editorDiagnostics || [],
-    onChange: (content) => {
-      updateActiveTabContent(content);
-      updateStatusbar();
-
-      document.dispatchEvent(
-        new CustomEvent("aurelius:dirty-change", {
-          detail: {
-            filePath: appState.activeFilePath,
-            isDirty: appState.isDirty
-          }
-        })
-      );
+    onChange: () => {
+      docDirty = true;
+      schedule();
     },
     onCursorChange: (position) => {
       updateCursorPosition(position);
-      updateStatusbar();
+      schedule();
     }
   });
 

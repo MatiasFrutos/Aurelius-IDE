@@ -2,6 +2,7 @@
 import { createEditorExtras } from "./extras.js";
 
 import {
+  Compartment,
   EditorState,
   RangeSetBuilder,
   StateEffect,
@@ -67,26 +68,7 @@ import { javascript } from "@codemirror/lang-javascript";
 import { html } from "@codemirror/lang-html";
 import { css } from "@codemirror/lang-css";
 import { json } from "@codemirror/lang-json";
-import { markdown } from "@codemirror/lang-markdown";
-import { languages } from "@codemirror/language-data";
-import { rust } from "@codemirror/lang-rust";
-import { sql, PostgreSQL } from "@codemirror/lang-sql";
-import { python } from "@codemirror/lang-python";
-import { php } from "@codemirror/lang-php";
-import { xml } from "@codemirror/lang-xml";
-import { yaml } from "@codemirror/lang-yaml";
-import { java } from "@codemirror/lang-java";
-import { cpp } from "@codemirror/lang-cpp";
-import { sass } from "@codemirror/lang-sass";
-import { vue } from "@codemirror/lang-vue";
-import { go } from "@codemirror/lang-go";
-import { liquid } from "@codemirror/lang-liquid";
-import { wast } from "@codemirror/lang-wast";
 
-import { shell } from "@codemirror/legacy-modes/mode/shell";
-import { dockerFile } from "@codemirror/legacy-modes/mode/dockerfile";
-import { toml } from "@codemirror/legacy-modes/mode/toml";
-import { properties } from "@codemirror/legacy-modes/mode/properties";
 
 import { appState } from "../app/state.js";
 
@@ -285,7 +267,7 @@ const LANGUAGE_LABELS = {
 };
 
 const WORD_COMPLETION_LIMIT = 220;
-const DIAGNOSTIC_REFRESH_INTERVAL_MS = 450;
+const DIAGNOSTIC_REFRESH_INTERVAL_MS = 900;
 
 const refreshDiagnosticsEffect = StateEffect.define();
 
@@ -1210,13 +1192,15 @@ function createAureliusDiagnosticsRefreshPlugin(filePath = "", diagnostics = [])
 
         document.addEventListener("aurelius:editor-diagnostics-change", this.onDiagnosticsChange);
 
+        // Los diagnósticos vienen de tareas (cargo check, linters), no de cada tecla:
+        // se revisan con un temporizador liviano y nunca con la ventana oculta.
         this.interval = window.setInterval(() => {
-          this.refreshIfChanged();
+          if (!document.hidden) this.refreshIfChanged();
         }, DIAGNOSTIC_REFRESH_INTERVAL_MS);
       }
 
       update() {
-        this.refreshIfChanged();
+        // nada por tecla
       }
 
       refreshIfChanged() {
@@ -1293,138 +1277,97 @@ export function detectEditorLanguage(filePath = "") {
   return LANGUAGE_LABELS[languageKey] || LANGUAGE_LABELS.txt;
 }
 
+/* Lenguajes: JS/TS, HTML, CSS y JSON van en el paquete principal; el resto se descarga
+   la primera vez que se abre un archivo de ese tipo (arranque más rápido, menos memoria). */
+const LAZY_LANGUAGES = {
+  md: () => Promise.all([import("@codemirror/lang-markdown"), import("@codemirror/language-data")])
+    .then(([m, d]) => m.markdown({ codeLanguages: d.languages })),
+  rust: () => import("@codemirror/lang-rust").then((m) => m.rust()),
+  sql: () => import("@codemirror/lang-sql").then((m) => m.sql({ dialect: m.PostgreSQL })),
+  python: () => import("@codemirror/lang-python").then((m) => m.python()),
+  php: () => import("@codemirror/lang-php").then((m) => m.php()),
+  xml: () => import("@codemirror/lang-xml").then((m) => m.xml()),
+  yaml: () => import("@codemirror/lang-yaml").then((m) => m.yaml()),
+  java: () => import("@codemirror/lang-java").then((m) => m.java()),
+  cpp: () => import("@codemirror/lang-cpp").then((m) => m.cpp()),
+  go: () => import("@codemirror/lang-go").then((m) => m.go()),
+  vue: () => import("@codemirror/lang-vue").then((m) => m.vue()),
+  scss: () => import("@codemirror/lang-sass").then((m) => m.sass({ indented: false })),
+  sass: () => import("@codemirror/lang-sass").then((m) => m.sass({ indented: true })),
+  liquid: () => import("@codemirror/lang-liquid").then((m) => m.liquid()),
+  wast: () => import("@codemirror/lang-wast").then((m) => m.wast()),
+  sh: () => import("@codemirror/legacy-modes/mode/shell").then((m) => StreamLanguage.define(m.shell)),
+  dockerfile: () => import("@codemirror/legacy-modes/mode/dockerfile").then((m) => StreamLanguage.define(m.dockerFile)),
+  toml: () => import("@codemirror/legacy-modes/mode/toml").then((m) => StreamLanguage.define(m.toml)),
+  properties: () => import("@codemirror/legacy-modes/mode/properties").then((m) => StreamLanguage.define(m.properties))
+};
+
+const loadedLanguages = new Map();
+
+/** Carga (una sola vez) el soporte de un lenguaje perezoso. */
+export function loadLanguageExtension(filePath = "") {
+  const languageKey = getNormalizedLanguageKey(filePath);
+  const loader = LAZY_LANGUAGES[languageKey];
+
+  if (!loader) return Promise.resolve(getLanguageExtension(filePath));
+
+  if (!loadedLanguages.has(languageKey)) {
+    loadedLanguages.set(
+      languageKey,
+      loader().catch((error) => {
+        loadedLanguages.delete(languageKey);
+        console.warn("[editor] no se pudo cargar el lenguaje", languageKey, error);
+        return [];
+      })
+    );
+  }
+
+  return loadedLanguages.get(languageKey);
+}
+
+/** Precarga en segundo plano los lenguajes de los archivos abiertos. */
+export function preloadLanguages(paths = []) {
+  const run = () => paths.forEach((path) => loadLanguageExtension(path));
+  if (typeof requestIdleCallback === "function") requestIdleCallback(run, { timeout: 2000 });
+  else setTimeout(run, 300);
+}
+
+/** Extensión síncrona: los lenguajes del paquete principal o el ya descargado; si no, ninguno. */
 export function getLanguageExtension(filePath = "") {
   const languageKey = getNormalizedLanguageKey(filePath);
 
   if (languageKey === "js") {
-    return javascript({
-      jsx: false,
-      typescript: false
-    });
+    return javascript({ jsx: false, typescript: false });
   }
 
   if (languageKey === "jsx") {
-    return javascript({
-      jsx: true,
-      typescript: false
-    });
+    return javascript({ jsx: true, typescript: false });
   }
 
   if (languageKey === "ts") {
-    return javascript({
-      jsx: false,
-      typescript: true
-    });
+    return javascript({ jsx: false, typescript: true });
   }
 
   if (languageKey === "tsx") {
-    return javascript({
-      jsx: true,
-      typescript: true
-    });
+    return javascript({ jsx: true, typescript: true });
   }
 
   if (languageKey === "html") {
-    return html({
-      autoCloseTags: true,
-      matchClosingTags: true
-    });
-  }
-
-  if (languageKey === "vue") {
-    return vue();
+    return html({ autoCloseTags: true, matchClosingTags: true });
   }
 
   if (languageKey === "css") {
     return css();
   }
 
-  if (languageKey === "scss") {
-    return sass({
-      indented: false
-    });
-  }
-
-  if (languageKey === "sass") {
-    return sass({
-      indented: true
-    });
-  }
-
   if (languageKey === "json") {
     return json();
   }
 
-  if (languageKey === "md") {
-    return markdown({
-      codeLanguages: languages
-    });
-  }
-
-  if (languageKey === "rust") {
-    return rust();
-  }
-
-  if (languageKey === "sql") {
-    return sql({
-      dialect: PostgreSQL
-    });
-  }
-
-  if (languageKey === "python") {
-    return python();
-  }
-
-  if (languageKey === "php") {
-    return php();
-  }
-
-  if (languageKey === "xml") {
-    return xml();
-  }
-
-  if (languageKey === "yaml") {
-    return yaml();
-  }
-
-  if (languageKey === "java") {
-    return java();
-  }
-
-  if (languageKey === "cpp") {
-    return cpp();
-  }
-
-  if (languageKey === "go") {
-    return go();
-  }
-
-  if (languageKey === "liquid") {
-    return liquid();
-  }
-
-  if (languageKey === "wast") {
-    return wast();
-  }
-
-  if (languageKey === "sh") {
-    return StreamLanguage.define(shell);
-  }
-
-  if (languageKey === "dockerfile") {
-    return StreamLanguage.define(dockerFile);
-  }
-
-  if (languageKey === "toml") {
-    return StreamLanguage.define(toml);
-  }
-
-  if (languageKey === "properties") {
-    return StreamLanguage.define(properties);
-  }
-
   return [];
 }
+
+const languageCompartment = new Compartment();
 
 function createAureliusHighlightStyle() {
   return HighlightStyle.define([
@@ -1859,15 +1802,17 @@ function getBaseExtensions({
     createAureliusTheme(),
     EditorState.tabSize.of(2),
     indentUnit.of("  "),
-    getLanguageExtension(filePath),
+    languageCompartment.of(getLanguageExtension(filePath)),
     createAureliusLinter(filePath, diagnostics),
     createAureliusDiagnosticLineField(filePath, diagnostics),
     createAureliusDiagnosticsRefreshPlugin(filePath, diagnostics),
     EditorView.lineWrapping,
     ...createEditorExtras(filePath),
     EditorView.updateListener.of((update) => {
+      // No se convierte el documento a texto aquí: el que escucha decide cuándo leerlo
+      // (el editor lo agrupa por cuadro para que escribir en archivos grandes siga fluido).
       if (update.docChanged) {
-        onChange?.(update.state.doc.toString());
+        onChange?.(update.view);
       }
 
       if (update.selectionSet || update.docChanged) {
@@ -1915,6 +1860,13 @@ export function createEditor({
     view.focus();
     forceLinting(view);
   });
+
+  if (LAZY_LANGUAGES[getNormalizedLanguageKey(filePath)]) {
+    loadLanguageExtension(filePath).then((extension) => {
+      if (!view.dom.isConnected && !view.dom.parentNode) return;
+      view.dispatch({ effects: languageCompartment.reconfigure(extension) });
+    });
+  }
 
   return view;
 }

@@ -233,6 +233,12 @@ fn parse_rust_problems(stdout: &str, cwd: &Path) -> Vec<TaskProblem> {
 
 #[tauri::command]
 pub async fn cargo_check_project(project_path: String) -> Result<TaskResult, String> {
+    tauri::async_runtime::spawn_blocking(move || cargo_check_blocking(project_path))
+        .await
+        .map_err(|error| format!("No se pudo ejecutar cargo check: {error}"))?
+}
+
+fn cargo_check_blocking(project_path: String) -> Result<TaskResult, String> {
     let cwd = find_cargo_workdir(&project_path)?;
 
     let output = Command::new("cargo")

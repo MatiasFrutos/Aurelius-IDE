@@ -13,6 +13,9 @@ pub struct FileNode {
     pub path: String,
     pub is_dir: bool,
     pub children: Vec<FileNode>,
+    /// Carpeta pesada (node_modules, target, .git…) cuyo contenido se carga al expandirla.
+    #[serde(default)]
+    pub lazy: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -97,7 +100,7 @@ const TREE_IGNORED_FILES: &[&str] = &[
     ".DS_Store",
 ];
 
-const SEARCH_IGNORED_DIRS: &[&str] = &[
+pub(crate) const SEARCH_IGNORED_DIRS: &[&str] = &[
     ".git",
     ".idea",
     ".vscode",
@@ -145,12 +148,49 @@ const SEARCH_EXTENSIONS: &[&str] = &[
     "h",
     "cpp",
     "hpp",
+    "go",
+    "kt",
+    "kts",
+    "swift",
+    "rb",
+    "cs",
+    "vue",
+    "svelte",
+    "astro",
+    "scss",
+    "sass",
+    "less",
+    "xml",
+    "svg",
+    "ini",
+    "conf",
+    "lua",
+    "dart",
+    "mjs",
+    "cjs",
+    "graphql",
+    "proto",
+    "dockerfile",
+    "gradle",
+    "lock",
 ];
 
 pub fn build_project_tree(project_path: String) -> Result<Vec<FileNode>, String> {
     let root = validate_project_root(project_path)?;
 
-    read_directory(&root, 0)
+    read_directory(&root, 0, false)
+}
+
+/// Contenido inmediato de una carpeta (sus subcarpetas quedan perezosas). Se usa al expandir
+/// carpetas pesadas como node_modules o target, que el árbol inicial no recorre.
+pub fn read_directory_children(dir_path: String) -> Result<Vec<FileNode>, String> {
+    let dir = PathBuf::from(dir_path.trim());
+
+    if !dir.is_dir() {
+        return Err("La carpeta no existe.".to_string());
+    }
+
+    read_directory(&dir, 0, true)
 }
 
 pub fn read_text_file(file_path: String) -> Result<String, String> {
@@ -363,15 +403,11 @@ pub fn search_project_content(project_path: String, query: String) -> Result<Vec
     let root = validate_project_root(project_path)?;
     let clean_query = query.trim().to_lowercase();
 
-    if clean_query.len() < 2 {
+    if clean_query.chars().count() < 2 {
         return Ok(Vec::new());
     }
 
-    let mut results = Vec::new();
-
-    search_directory(&root, &clean_query, &mut results, 0)?;
-
-    Ok(results)
+    Ok(crate::core::project_index::search(&root, &clean_query, MAX_SEARCH_RESULTS, MAX_SEARCH_FILE_SIZE, MAX_SEARCH_DEPTH + 4))
 }
 
 pub async fn execute_ai_chat(request: AiChatRequest) -> Result<AiChatResponse, String> {
@@ -769,7 +805,27 @@ async fn chat_claude(request: AiChatRequest) -> Result<AiChatResponse, String> {
     Ok(AiChatResponse { content })
 }
 
-fn read_directory(dir: &Path, depth: usize) -> Result<Vec<FileNode>, String> {
+/// Carpetas que el árbol inicial no recorre: suelen tener decenas de miles de archivos.
+pub(crate) const LAZY_TREE_DIRS: &[&str] = &[
+    ".git",
+    "node_modules",
+    "target",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".cache",
+    ".next",
+    ".nuxt",
+    ".turbo",
+    ".parcel-cache",
+    ".svelte-kit",
+    ".gradle",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".tox",
+];
+
+fn read_directory(dir: &Path, depth: usize, shallow: bool) -> Result<Vec<FileNode>, String> {
     if depth > MAX_TREE_DEPTH {
         return Ok(Vec::new());
     }
@@ -801,9 +857,10 @@ fn read_directory(dir: &Path, depth: usize) -> Result<Vec<FileNode>, String> {
         }
 
         let is_dir = file_type.is_dir();
+        let lazy = is_dir && (shallow || LAZY_TREE_DIRS.contains(&name.as_str()));
 
-        let children = if is_dir {
-            read_directory(&path, depth + 1).unwrap_or_default()
+        let children = if is_dir && !lazy {
+            read_directory(&path, depth + 1, false).unwrap_or_default()
         } else {
             Vec::new()
         };
@@ -813,116 +870,16 @@ fn read_directory(dir: &Path, depth: usize) -> Result<Vec<FileNode>, String> {
             path: normalize_path_string(&path),
             is_dir,
             children,
+            lazy,
         });
     }
 
-    nodes.sort_by(|a, b| {
-        b.is_dir
-            .cmp(&a.is_dir)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-    });
+    nodes.sort_by_cached_key(|node| (!node.is_dir, node.name.to_lowercase()));
 
     Ok(nodes)
 }
 
-fn search_directory(
-    dir: &Path,
-    query: &str,
-    results: &mut Vec<SearchResult>,
-    depth: usize,
-) -> Result<(), String> {
-    if depth > MAX_SEARCH_DEPTH || results.len() >= MAX_SEARCH_RESULTS {
-        return Ok(());
-    }
-
-    let entries = fs::read_dir(dir)
-        .map_err(|error| format!("No se pudo buscar en la carpeta. Detalle: {}", error))?;
-
-    for entry_result in entries {
-        if results.len() >= MAX_SEARCH_RESULTS {
-            break;
-        }
-
-        let entry = match entry_result {
-            Ok(entry) => entry,
-            Err(_) => continue,
-        };
-
-        let path = entry.path();
-        let name = entry.file_name().to_string_lossy().to_string();
-
-        if should_ignore_in_search(&name, &path) {
-            continue;
-        }
-
-        let Ok(file_type) = entry.file_type() else {
-            continue;
-        };
-
-        if file_type.is_symlink() {
-            continue;
-        }
-
-        if file_type.is_dir() {
-            search_directory(&path, query, results, depth + 1)?;
-            continue;
-        }
-
-        if !file_type.is_file() {
-            continue;
-        }
-
-        let lower_name = name.to_lowercase();
-
-        if lower_name.contains(query) {
-            results.push(SearchResult {
-                path: normalize_path_string(&path),
-                name: name.clone(),
-                line_number: 0,
-                line_text: normalize_path_string(&path),
-                match_kind: "Archivo".to_string(),
-            });
-        }
-
-        if !is_searchable_file(&path) {
-            continue;
-        }
-
-        let metadata = match fs::metadata(&path) {
-            Ok(metadata) => metadata,
-            Err(_) => continue,
-        };
-
-        if metadata.len() > MAX_SEARCH_FILE_SIZE {
-            continue;
-        }
-
-        let content = match fs::read_to_string(&path) {
-            Ok(content) => content,
-            Err(_) => continue,
-        };
-
-        for (index, line) in content.lines().enumerate() {
-            if results.len() >= MAX_SEARCH_RESULTS {
-                break;
-            }
-
-            if line.to_lowercase().contains(query) {
-                results.push(SearchResult {
-                    path: normalize_path_string(&path),
-                    name: name.clone(),
-                    line_number: index + 1,
-                    line_text: line.trim().chars().take(220).collect(),
-                    match_kind: "Contenido".to_string(),
-                });
-            }
-        }
-    }
-
-    Ok(())
-}
-
-fn is_searchable_file(path: &Path) -> bool {
+pub(crate) fn is_searchable_file(path: &Path) -> bool {
     match path.extension().and_then(|value| value.to_str()) {
         Some(extension) => SEARCH_EXTENSIONS.contains(&extension.to_lowercase().as_str()),
         None => true,
@@ -937,6 +894,7 @@ fn should_ignore_in_tree(name: &str, path: &Path) -> bool {
     false
 }
 
+#[allow(dead_code)]
 fn should_ignore_in_search(name: &str, path: &Path) -> bool {
     if path.is_dir() && SEARCH_IGNORED_DIRS.contains(&name) {
         return true;
@@ -949,7 +907,7 @@ fn should_ignore_in_search(name: &str, path: &Path) -> bool {
     false
 }
 
-fn validate_project_root(project_path: String) -> Result<PathBuf, String> {
+pub(crate) fn validate_project_root(project_path: String) -> Result<PathBuf, String> {
     let root = PathBuf::from(project_path);
 
     if !root.exists() {
@@ -1213,7 +1171,7 @@ fn default_ai_model(provider: &str) -> &'static str {
     }
 }
 
-fn normalize_path_string(path: &Path) -> String {
+pub(crate) fn normalize_path_string(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 

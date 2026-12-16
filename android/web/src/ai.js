@@ -231,7 +231,7 @@ function renderChat() {
   if (!chat || !chat.messages.length) {
     msgsEl.innerHTML = `
       <div class="ai-empty">
-        <div class="ai-logo">${icon("sparkles", 28)}</div>
+        <div class="ai-logo" aria-hidden="true">✻</div>
         <h3>Aurelius AI</h3>
         <p>Pregunta sobre tu código, pide cambios o usa una acción rápida. El archivo abierto se envía como contexto.</p>
         <div class="ai-examples">

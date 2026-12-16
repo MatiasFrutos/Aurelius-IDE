@@ -3,7 +3,7 @@ import { t } from "../../app/i18n.js";
 import { renderDiff } from "../features/features.js";
 import { renderMarkdown } from "../features/labs2.js";
 import { appState } from "../../app/state.js";
-import { createFile, readFile, searchProject, writeFile } from "../../services/fs.service.js";
+import { createFile, projectStats, readFile, searchProject, writeFile } from "../../services/fs.service.js";
 import { toastError, toastSuccess } from "../ui/toast.js";
 
 const STORE_KEY = "aurelius.toolbox.v1";
@@ -783,33 +783,22 @@ const TOOLS = [
       <div class="au-tb__hashes" id="stats-out"></div>`,
     async run() {
       if (!appState.projectPath) return;
-      const files = [];
-      const walk = (nodes) => nodes?.forEach((n) => (n.is_dir ? walk(n.children) : files.push(n)));
-      walk(appState.fileTree);
-      const byExt = new Map();
-      for (const f of files) {
-        const ext = (f.name.includes(".") ? f.name.split(".").pop() : "(sin ext)").toLowerCase();
-        byExt.set(ext, (byExt.get(ext) || 0) + 1);
+      $("stats-status").textContent = t("Analizando…", "Analyzing…");
+      let stats;
+      try {
+        stats = await projectStats(appState.projectPath);
+      } catch (error) {
+        $("stats-status").textContent = String(error);
+        return;
       }
-      $("stats-status").textContent = t("Contando líneas…", "Counting lines…");
-      const textExt = new Set(["js", "ts", "jsx", "tsx", "py", "rs", "go", "java", "c", "h", "cpp", "css", "scss", "html", "json", "md", "toml", "yml", "yaml", "sh", "sql", "vue", "svelte", "php", "rb"]);
-      const sample = files.filter((f) => textExt.has((f.name.split(".").pop() || "").toLowerCase())).slice(0, 250);
-      const loc = new Map();
-      let total = 0;
-      let largest = { path: "", lines: 0 };
-      for (const f of sample) {
-        try {
-          const lines = (await readFile(f.path)).split("\n").length;
-          const ext = f.name.split(".").pop().toLowerCase();
-          loc.set(ext, (loc.get(ext) || 0) + lines);
-          total += lines;
-          if (lines > largest.lines) largest = { path: f.path, lines };
-        } catch { /* binario o ilegible */ }
-      }
-      const max = Math.max(1, ...loc.values());
-      $("stats-status").textContent = `${files.length} ${t("archivos", "files")} · ${total.toLocaleString()} ${t("líneas", "lines")}${files.length > sample.length ? ` (${t("muestra de", "sample of")} ${sample.length})` : ""}`;
-      const bars = [...loc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([ext, n]) => `<div class="au-tb__bar"><b>.${esc(ext)}</b><span style="--w:${(n / max) * 100}%"></span><code>${n.toLocaleString()} · ${byExt.get(ext) || 0} ${t("arch.", "files")}</code></div>`).join("");
-      $("stats-out").innerHTML = `${bars}${largest.path ? `<div class="au-tb__hash"><b>${t("Más largo", "Largest")}</b><code>${esc(largest.path.replace(`${appState.projectPath}/`, ""))} · ${largest.lines.toLocaleString()}</code></div>` : ""}`;
+      const rel = (p) => p.replace(`${appState.projectPath}/`, "");
+      const langs = stats.languages.filter((l) => l.lines > 0).slice(0, 12);
+      const max = Math.max(1, ...langs.map((l) => l.lines));
+      $("stats-status").textContent = `${stats.files.toLocaleString()} ${t("archivos", "files")} · ${stats.lines.toLocaleString()} ${t("líneas", "lines")} · ${stats.todos.toLocaleString()} TODO · ${stats.elapsed_ms} ms`;
+      const bars = langs.map((l) => `<div class="au-tb__bar"><b>.${esc(l.ext)}</b><span style="--w:${(l.lines / max) * 100}%"></span><code>${l.lines.toLocaleString()} · ${l.files} ${t("arch.", "files")}</code></div>`).join("");
+      const largest = stats.largest.slice(0, 5).map((f) => `<div class="au-tb__hash"><b>${esc(rel(f.path))}</b><code>${f.lines.toLocaleString()} ${t("líneas", "lines")}</code></div>`).join("");
+      const todos = stats.todo_hits.slice(0, 30).map((h) => `<div class="au-tb__hash"><b>${esc(h.kind)} · ${esc(rel(h.path))}:${h.line}</b><code>${esc(h.text)}</code></div>`).join("");
+      $("stats-out").innerHTML = `${bars}${largest ? `<p class="au-tb__status">${t("Más largos", "Largest")}</p>${largest}` : ""}${todos ? `<p class="au-tb__status">TODO / FIXME</p>${todos}` : ""}`;
     }
   },
   {

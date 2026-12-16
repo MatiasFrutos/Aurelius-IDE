@@ -92,11 +92,11 @@ Aurelius IDE no recopila tus datos. Tus archivos se quedan en el almacenamiento 
 ## 4. Novedades de esta versión (máx. 500 caracteres)
 
 ```
-Versión 1.6
-• 10 herramientas nuevas (50): JSON → tipos (TypeScript, Rust, Go, Python), JSON → SQL, contraste WCAG, SVG, minificar, .env, subredes IPv4, commit convencional, clamp() e inspector Unicode.
-• Marcadores de línea y operaciones con líneas (ordenar, únicas, unir…).
-• Estadísticas del proyecto y búsqueda rápida de TODO/FIXME.
-• Exporta las misiones del orquestador a Markdown.
+Versión 1.7
+• Nuevo diseño «Arcilla»: tonos cálidos, acento terracota y títulos con serif, en los temas Oscuro, Grafito, AMOLED y Claro.
+• Logo e icono nuevos.
+• Asistente de IA más limpio, con un cuadro de mensaje amplio.
+• Más fluida en móviles modestos: menos sombras, desenfoques y animaciones continuas.
 ```
 
 ## 5. Recursos gráficos

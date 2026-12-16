@@ -777,7 +777,9 @@
 }
 
 /* Ajustes finos */
-:root[data-style="clay"] .au-explorer__filter input { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+:root[data-style="clay"] .aurelius-side-panel .au-explorer__filter input[type="search"],
+:root[data-style="clay"] .au-settings [class*="search"] input[type="search"],
+:root[data-style="clay"] .aurelius-side-panel .au-explorer__filter input { background: transparent !important; border: 0 !important; box-shadow: none !important; }
 :root[data-style="clay"] .au-editor__identity { gap: 10px; }
 :root[data-style="clay"] .au-editor__breadcrumbs { margin-left: 4px; }
 
@@ -810,3 +812,39 @@
 :root[data-style="clay"] .au-page [class*="__kicker"] { box-shadow: none !important; }
 :root[data-style="clay"] .au-bottom-panel__main-tab.is-active::after { content: none !important; }
 :root[data-style="clay"] .au-settings [class*="search"] input { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+
+/* Bienvenida: sin brillos radiales ni barras de acento */
+:root[data-style="clay"] .aurelius-welcome,
+:root[data-style="clay"] .aurelius-welcome__shell,
+:root[data-style="clay"] .aurelius-welcome__hero,
+:root[data-style="clay"] .aurelius-welcome__hero-copy,
+:root[data-style="clay"] .aurelius-welcome__system-card,
+:root[data-style="clay"] .aurelius-welcome__panel { background-image: none !important; }
+:root[data-style="clay"] .aurelius-welcome::before,
+:root[data-style="clay"] .aurelius-welcome::after,
+:root[data-style="clay"] .aurelius-welcome__shell::before,
+:root[data-style="clay"] .aurelius-welcome__shell::after,
+:root[data-style="clay"] .aurelius-welcome__hero::before,
+:root[data-style="clay"] .aurelius-welcome__hero::after,
+:root[data-style="clay"] .aurelius-welcome__hero-copy::before,
+:root[data-style="clay"] .aurelius-welcome__hero-copy::after,
+:root[data-style="clay"] .aurelius-welcome__panel::before,
+:root[data-style="clay"] .aurelius-welcome__panel::after,
+:root[data-style="clay"] .aurelius-welcome__system-card::before,
+:root[data-style="clay"] .aurelius-welcome__system-card::after,
+:root[data-style="clay"] .aurelius-welcome__system-grid > *::before,
+:root[data-style="clay"] .aurelius-welcome__system-grid > *::after { display: none !important; }
+:root[data-style="clay"] .aurelius-welcome__hero {
+  background: var(--au-bg-card) !important;
+  border: 1px solid var(--au-border) !important;
+  border-radius: var(--cl-r-lg) !important;
+  box-shadow: none !important;
+}
+:root[data-style="clay"] .aurelius-welcome__system-grid > * {
+  background: var(--au-bg-input) !important;
+  border: 1px solid var(--au-border) !important;
+  border-radius: var(--cl-r) !important;
+  box-shadow: none !important;
+}
+:root[data-style="clay"] .aurelius-recent,
+:root[data-style="clay"] .aurelius-welcome [class*="empty"] { border-style: solid !important; border-color: var(--au-border) !important; }

@@ -2,10 +2,12 @@
 import {
   appState,
   isFolderExpanded,
+  normalizeFileTree,
   toggleFolder
 } from "../../app/state.js";
 
 import { t } from "../../app/i18n.js";
+import { readDirChildren } from "../../services/fs.service.js";
 
 const HEAVY_FOLDER_NAMES = new Set([
   "node_modules",
@@ -573,6 +575,11 @@ function toggleFolderInExplorerDom(folderPath) {
     return;
   }
 
+  if (node.lazy) {
+    loadLazyFolder(node, treeItem, rowWrap);
+    return;
+  }
+
   const children = Array.isArray(node.children) ? node.children : [];
 
   if (!children.length) {
@@ -593,6 +600,62 @@ function toggleFolderInExplorerDom(folderPath) {
 
   syncExplorerFilterAfterDomChange();
   refreshExplorerIcons();
+}
+
+/* Carpetas pesadas (node_modules, target, .git…): Rust no las recorre al abrir el proyecto;
+   su contenido se pide al expandirlas, un nivel por vez. */
+const lazyLoads = new Map();
+
+function loadLazyFolder(node, treeItem, rowWrap) {
+  if (lazyLoads.has(node.path)) return lazyLoads.get(node.path);
+
+  treeItem.querySelector(":scope > .au-tree__children")?.remove();
+  const placeholder = document.createElement("ul");
+  placeholder.className = "au-tree__children is-loading";
+  placeholder.innerHTML = `<li class="au-tree__item is-loading"><div class="au-tree__row-wrap" style="--au-tree-depth: ${getNodeDepthFromRowWrap(rowWrap) + 1}"><span class="au-tree__row is-file" style="opacity:.6">${escapeHTML(t("Cargando…", "Loading…"))}</span></div></li>`;
+  treeItem.appendChild(placeholder);
+
+  const job = readDirChildren(node.path)
+    .then((children) => {
+      node.children = normalizeFileTree(children);
+      node.lazy = false;
+    })
+    .catch(() => {
+      node.children = [];
+    })
+    .finally(() => {
+      lazyLoads.delete(node.path);
+      placeholder.remove();
+      refreshFolderRowVisualState(node, rowWrap);
+      const count = rowWrap?.querySelector(".au-tree__count");
+      if (count) count.textContent = String(node.children.length);
+
+      if (isFolderExpanded(node.path) && node.children.length) {
+        const list = document.createElement("ul");
+        list.className = "au-tree__children";
+        list.innerHTML = node.children.map((child) => renderNode(child, getNodeDepthFromRowWrap(rowWrap) + 1)).join("");
+        treeItem.appendChild(list);
+        hydrateExpandedLazyFolders(list);
+      }
+
+      syncExplorerFilterAfterDomChange();
+      refreshExplorerIcons();
+    });
+
+  lazyLoads.set(node.path, job);
+  return job;
+}
+
+/** Tras re-renderizar el árbol, vuelve a cargar las carpetas perezosas que estaban abiertas. */
+function hydrateExpandedLazyFolders(scope = document) {
+  scope.querySelectorAll("[data-tree-item][data-lazy-pending]").forEach((treeItem) => {
+    const path = decodePath(treeItem.dataset.treePath || "");
+    const node = findNodeByPath(appState.fileTree || [], path);
+    const rowWrap = treeItem.querySelector(":scope > .au-tree__row-wrap");
+
+    treeItem.removeAttribute("data-lazy-pending");
+    if (node?.lazy && isFolderExpanded(path)) loadLazyFolder(node, treeItem, rowWrap);
+  });
 }
 
 function renderNodeActions(node) {
@@ -650,6 +713,7 @@ function renderNode(node, depth = 0) {
       data-tree-item
       data-tree-path="${safePath}"
       data-tree-filter-text="${escapeHTML(getNodeFilterText(node))}"
+      ${isDirectory && isExpanded && node.lazy ? "data-lazy-pending" : ""}
     >
       <div class="au-tree__row-wrap" style="--au-tree-depth: ${depth}">
         <button
@@ -679,7 +743,7 @@ function renderNode(node, depth = 0) {
 
           ${
             isDirectory
-              ? `<span class="au-tree__count">${childrenCount}</span>`
+              ? `<span class="au-tree__count">${node.lazy ? "…" : childrenCount}</span>`
               : `<span class="au-tree__badge au-tree__badge--${escapeHTML(iconMeta.kind)}">${escapeHTML(iconMeta.label)}</span>`
           }
         </button>
@@ -875,6 +939,8 @@ function bindExplorerExternalFolderToggleOnce() {
 
 function scheduleRevealActiveFile() {
   queueMicrotask(() => {
+    hydrateExpandedLazyFolders();
+
     const activeRow = document.querySelector("[data-active-file-row='true']");
 
     activeRow?.scrollIntoView({
